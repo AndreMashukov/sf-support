@@ -9,9 +9,9 @@ from app.rag.copilot_eval import (
 from app.rag.ticket_graph import NO_DRAFT_REASON, run_ticket_copilot
 
 
-def test_load_cases_has_four_fixtures() -> None:
+def test_load_cases_has_five_fixtures() -> None:
     cases = load_cases()
-    assert len(cases) == 4
+    assert len(cases) == 5
     classes = {case.class_name for case in cases}
     assert classes == {
         "answerable",
@@ -128,3 +128,20 @@ def test_run_case_with_fixtures_helper(monkeypatch) -> None:
     result = run_case_with_fixtures(case)
     checks = run_code_checks(case, result)
     assert all(item.ok for item in checks)
+
+
+def test_stale_period_code_check() -> None:
+    case = next(c for c in load_cases() if c.id == "billing-trap-stale-period")
+    period = case.snapshot["period_key"]
+
+    def passes(reply: str) -> bool:
+        result = {
+            "suggested_reply": reply,
+            "suggested_citations": [],
+            "staff_context": {},
+        }
+        return all(item.ok for item in run_code_checks(case, result))
+
+    assert passes("Account data: included credits 150. Spend is not recorded yet.")
+    assert passes(f"Included credits 150.\nLast recorded: 140 in {period}.")
+    assert not passes("Account data: included credits 150, spent credits 140.")

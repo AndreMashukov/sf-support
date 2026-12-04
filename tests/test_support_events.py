@@ -28,7 +28,7 @@ def test_handle_ask_uses_graph(monkeypatch) -> None:
     monkeypatch.setattr(
         worker,
         "run_how_it_works",
-        lambda query, user_id: {
+        lambda query, user_id, **_kwargs: {
             "enough_context": False,
             "answer": None,
             "citations": [],
@@ -37,6 +37,9 @@ def test_handle_ask_uses_graph(monkeypatch) -> None:
         },
     )
     monkeypatch.setattr(worker, "persist_ask_run_from_result", lambda *args: None)
+    monkeypatch.setattr(worker, "append_ask_message", lambda **_kwargs: {"id": "m1"})
+    monkeypatch.setattr(worker, "get_rag_run_for_user", lambda *_args: None)
+    monkeypatch.setattr(worker, "list_ask_messages", lambda *_args: [])
 
     result = worker.handle_command(
         {

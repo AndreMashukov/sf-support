@@ -59,7 +59,7 @@ def test_grade_false_skips_generate(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         "app.rag.graph.rag_chat.grade_context",
-        lambda _q, _c: (False, "Chunks are off-topic."),
+        lambda _q, _c, _conversation=None: (False, "Chunks are off-topic."),
     )
     monkeypatch.setattr("app.rag.graph.rag_chat.generate_cited_answer", generate)
 
@@ -78,11 +78,14 @@ def test_grade_true_returns_answer_and_citations(monkeypatch) -> None:
     monkeypatch.setattr("app.rag.graph.rag_chat.chat_configured", lambda: True)
     monkeypatch.setattr(
         "app.rag.graph.rag_chat.grade_context",
-        lambda _q, _c: (True, ""),
+        lambda _q, _c, _conversation=None: (True, ""),
     )
     monkeypatch.setattr(
         "app.rag.graph.rag_chat.generate_cited_answer",
-        lambda _q, _c: ("Credits reset monthly.", ["StudyForge FAQ"]),
+        lambda _q, _c, _conversation=None: (
+            "Credits reset monthly.",
+            ["StudyForge FAQ"],
+        ),
     )
 
     result = run_how_it_works("How do credits work?", "user-3")
@@ -101,7 +104,7 @@ def test_grade_failure_is_no_answer_not_exception(monkeypatch) -> None:
     )
     monkeypatch.setattr("app.rag.graph.rag_chat.chat_configured", lambda: True)
 
-    def boom(_q, _c):
+    def boom(_q, _c, _conversation=None):
         raise RuntimeError("Together down")
 
     monkeypatch.setattr("app.rag.graph.rag_chat.grade_context", boom)
@@ -119,10 +122,10 @@ def test_generate_failure_is_no_answer(monkeypatch) -> None:
     monkeypatch.setattr("app.rag.graph.rag_chat.chat_configured", lambda: True)
     monkeypatch.setattr(
         "app.rag.graph.rag_chat.grade_context",
-        lambda _q, _c: (True, ""),
+        lambda _q, _c, _conversation=None: (True, ""),
     )
 
-    def boom(_q, _c):
+    def boom(_q, _c, _conversation=None):
         raise ValueError("parse fail")
 
     monkeypatch.setattr("app.rag.graph.rag_chat.generate_cited_answer", boom)

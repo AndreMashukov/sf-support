@@ -143,6 +143,8 @@ class AccountSnapshot(Base):
     pay_as_you_go_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     included_credits: Mapped[int] = mapped_column(Integer, default=0)
     spent_credits: Mapped[int] = mapped_column(Integer, default=0)
+    # UTC "YYYY-MM" that spent_credits belongs to. NULL means unknown.
+    period_key: Mapped[str | None] = mapped_column(String(7), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

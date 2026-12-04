@@ -13,6 +13,19 @@ def _draft_status(*, error: str, has_reply: bool) -> str:
     return "skipped"
 
 
+def _snapshot_detail(snapshot: object) -> str:
+    if not isinstance(snapshot, dict):
+        return "Loaded"
+    as_of = str(snapshot.get("updated_at") or "")[:10] or "unknown date"
+    detail = f"Loaded, as of {as_of}"
+    if snapshot.get("spend_is_current") is True:
+        return detail
+    period = snapshot.get("period_key")
+    if period:
+        return f"{detail}. Spend is from {period}, not this month"
+    return f"{detail}. Spend period unknown"
+
+
 def copilot_progress(
     staff_context: dict[str, Any] | None,
     suggested_reply: str | None,
@@ -29,6 +42,9 @@ def copilot_progress(
         }
     error = str(context.get("copilot_error") or "").strip()
     snapshot_missing = bool(context.get("snapshot_missing"))
+    snapshot_detail = (
+        "Missing" if snapshot_missing else _snapshot_detail(context.get("snapshot"))
+    )
     titles = context.get("article_titles")
     title_count = len(titles) if isinstance(titles, list) else 0
     enough = bool(context.get("enough_context"))
@@ -40,7 +56,7 @@ def copilot_progress(
             "id": "snapshot",
             "label": "Account snapshot",
             "status": "skipped" if snapshot_missing else "done",
-            "detail": "Missing" if snapshot_missing else "Loaded",
+            "detail": snapshot_detail,
         },
         {
             "id": "retrieve",

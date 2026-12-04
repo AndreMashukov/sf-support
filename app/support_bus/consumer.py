@@ -1,4 +1,4 @@
-"""Pub/Sub push consumer: persist Postgres from the event body, publish domain events."""
+"""Pub/Sub push consumer: persist the event body, publish domain events."""
 
 from __future__ import annotations
 

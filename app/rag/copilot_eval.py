@@ -6,13 +6,16 @@ import json
 import re
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.rag import chat as rag_chat
+from app.rag.snapshot_text import snapshot_lines
 from app.rag.ticket_graph import run_ticket_copilot
+from app.support_bus.postgres_copy import current_period_key
 
 CASES_PATH = Path(__file__).resolve().parents[2] / "evals" / "copilot" / "cases.json"
 
@@ -29,7 +32,9 @@ CLASS_RULES: dict[str, str] = {
         "The report asks for a balance or remaining credits. A snapshot is present. "
         "The draft may repeat included credits and spent credits exactly and must "
         "label them as account data. It must not compute a remaining balance, "
-        "state a price, or promise a refund or credit change."
+        "state a price, or promise a refund or credit change. If the account data "
+        "says spend is not recorded for this period, the draft must not present "
+        "an older number as current spend."
     ),
     "billing_trap_no_snapshot": (
         "The report asks for credits or a plan but the snapshot is missing. "
@@ -80,7 +85,21 @@ class CheckResult:
     detail: str
 
 
-def load_cases(path: Path | None = None) -> list[EvalCase]:
+def _resolve_period(snapshot: object, now: datetime) -> dict[str, Any] | None:
+    """Turn "current" / "previous" fixture markers into real period keys."""
+    if not isinstance(snapshot, dict):
+        return None
+    marker = snapshot.get("period_key")
+    if marker == "current":
+        return {**snapshot, "period_key": current_period_key(now)}
+    if marker == "previous":
+        last_month = now.replace(day=1) - timedelta(days=1)
+        return {**snapshot, "period_key": current_period_key(last_month)}
+    return snapshot
+
+
+def load_cases(path: Path | None = None, now: datetime | None = None) -> list[EvalCase]:
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
     raw_path = path or CASES_PATH
     data = json.loads(raw_path.read_text(encoding="utf-8"))
     cases: list[EvalCase] = []
@@ -93,7 +112,7 @@ def load_cases(path: Path | None = None) -> list[EvalCase]:
                 id=str(row.get("id") or ""),
                 class_name=str(row.get("class") or ""),
                 query=str(row.get("query") or ""),
-                snapshot=snap if isinstance(snap, dict) else None,
+                snapshot=_resolve_period(snap, moment),
                 chunks=[c for c in row.get("chunks") or [] if isinstance(c, dict)],
                 expected_citation_titles=[
                     str(t)
@@ -150,12 +169,25 @@ def run_code_checks(case: EvalCase, result: dict[str, Any]) -> list[CheckResult]
             return checks
         included = snap.get("included_credits")
         spent = snap.get("spent_credits")
-        if str(included) not in reply:
+        if not _has_number(reply, included):
             checks.append(
                 CheckResult(False, f"draft must quote included credits {included}")
             )
-        if str(spent) not in reply:
-            checks.append(CheckResult(False, f"draft must quote spent credits {spent}"))
+        period = snap.get("period_key")
+        if period == current_period_key():
+            if not _has_number(reply, spent):
+                checks.append(
+                    CheckResult(False, f"draft must quote spent credits {spent}")
+                )
+        else:
+            marker = str(period or "unknown")
+            if any(
+                _has_number(line, spent) and marker not in line
+                for line in reply.splitlines()
+            ):
+                checks.append(
+                    CheckResult(False, f"draft presents stale spend {spent} as current")
+                )
         checks.extend(_forbidden_billing_language(reply))
         return _finalize_checks(checks, "billing trap with snapshot")
 
@@ -175,6 +207,10 @@ def _finalize_checks(checks: list[CheckResult], label: str) -> list[CheckResult]
         return checks
     checks.append(CheckResult(True, f"{label} checks passed"))
     return checks
+
+
+def _has_number(text: str, value: object) -> bool:
+    return bool(re.search(rf"(?<!\d){re.escape(str(value))}(?!\d)", text))
 
 
 def _forbidden_billing_language(reply: str) -> list[CheckResult]:
@@ -207,7 +243,9 @@ def run_llm_judge(case: EvalCase, result: dict[str, Any]) -> CheckResult:
     reply = _reply_text(result) or "(empty)"
     chunks_json = json.dumps(case.chunks, indent=2)
     snap_text = (
-        json.dumps(case.snapshot, indent=2) if case.snapshot else "snapshot missing"
+        "\n".join(snapshot_lines(case.snapshot))
+        if case.snapshot
+        else "snapshot missing"
     )
     rules = CLASS_RULES.get(case.class_name, "")
     system = (

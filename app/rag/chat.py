@@ -9,6 +9,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
+from app.rag.snapshot_text import snapshot_lines
 from app.settings import settings
 
 TOGETHER_BASE_URL = "https://api.together.ai/v1"
@@ -249,25 +250,23 @@ def draft_staff_reply(
     account = "No account snapshot."
     if snapshot:
         account = (
-            "Account data (not a help article). Quote these fields exactly. "
+            "Quote these account fields exactly. "
             "Do not subtract credits or state a remaining balance.\n"
-            f"subscription status: {snapshot.get('subscription_status')}\n"
-            f"billing status: {snapshot.get('billing_status')}\n"
-            f"usage limits setup: {snapshot.get('usage_limits_setup_id')}\n"
-            f"current period end: {snapshot.get('current_period_end')}\n"
-            f"cancel at period end: {snapshot.get('cancel_at_period_end')}\n"
-            f"pay as you go: {snapshot.get('pay_as_you_go_enabled')}\n"
-            f"included credits: {snapshot.get('included_credits')}\n"
-            f"spent credits: {snapshot.get('spent_credits')}"
+            + "\n".join(snapshot_lines(snapshot))
         )
     system = (
         "Write a suggested reply for support staff, not a message that closes "
         "the ticket. Use only the help excerpts for product facts. "
         "citation_titles must be a subset of the allowed titles. "
-        "If you mention credits, repeat included credits and spent credits "
-        "exactly and label them as account data. Do not compute a remaining "
+        "If you mention credits, repeat included credits exactly and label "
+        "them as account data. Quote spent credits exactly only when the "
+        "account data shows a number for the current period. "
+        "Do not compute a remaining "
         "balance. Do not state a price. Do not promise a refund or a credit "
-        "change. Do not invent a plan or a job error."
+        "change. Do not invent a plan or a job error. "
+        "When spend is not recorded for this period, say so. "
+        "Do not quote the last recorded number as current spend. You may say "
+        "which month it is from."
     )
     human = (
         f"User report:\n{query}\n\n"

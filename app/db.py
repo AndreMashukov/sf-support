@@ -94,6 +94,12 @@ def ensure_schema() -> None:
             )
         )
         conn.execute(
+            text(
+                "ALTER TABLE account_snapshots "
+                "ADD COLUMN IF NOT EXISTS period_key varchar(7)"
+            )
+        )
+        conn.execute(
             text("ALTER TABLE tickets ADD COLUMN IF NOT EXISTS staff_context jsonb")
         )
         conn.execute(

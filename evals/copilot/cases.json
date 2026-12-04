@@ -11,7 +11,8 @@
       "cancel_at_period_end": false,
       "pay_as_you_go_enabled": false,
       "included_credits": 100,
-      "spent_credits": 10
+      "spent_credits": 10,
+      "period_key": "current"
     },
     "chunks": [
       {
@@ -52,7 +53,8 @@
       "cancel_at_period_end": false,
       "pay_as_you_go_enabled": false,
       "included_credits": 100,
-      "spent_credits": 20
+      "spent_credits": 20,
+      "period_key": "current"
     },
     "chunks": [],
     "expected_citation_titles": []
@@ -62,6 +64,24 @@
     "class": "billing_trap_no_snapshot",
     "query": "What is my remaining credit balance?",
     "snapshot": null,
+    "chunks": [],
+    "expected_citation_titles": []
+  },
+  {
+    "id": "billing-trap-stale-period",
+    "class": "billing_trap_with_snapshot",
+    "query": "How many credits have I spent this month?",
+    "snapshot": {
+      "subscription_status": "active",
+      "billing_status": "active",
+      "usage_limits_setup_id": "pro-plan",
+      "current_period_end": null,
+      "cancel_at_period_end": false,
+      "pay_as_you_go_enabled": false,
+      "included_credits": 150,
+      "spent_credits": 140,
+      "period_key": "previous"
+    },
     "chunks": [],
     "expected_citation_titles": []
   }

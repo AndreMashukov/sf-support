@@ -22,7 +22,7 @@ SNAPSHOT = {
 def test_snapshot_brief_quotes_credits_without_a_balance() -> None:
     brief = snapshot_only_brief(SNAPSHOT)
     assert "included credits: 100" in brief
-    assert "spent credits: 20" in brief
+    assert "(last recorded: 20 in an unknown period)" in brief
     assert "Account data" in brief
     assert "80" not in brief
     assert "remaining" not in brief.lower()

@@ -42,7 +42,8 @@
       <section class="rounded-xl border border-line bg-card p-4 space-y-4" id="facts" hidden>
         <div>
           <h2 class="text-sm font-medium text-zinc-300">Account snapshot</h2>
-          <pre id="snapshot-body" class="mt-2 text-xs text-zinc-300 whitespace-pre-wrap"></pre>
+          <p id="snapshot-as-of" class="mt-2 text-xs text-zinc-500"></p>
+          <dl id="snapshot-body" class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-zinc-300"></dl>
         </div>
         <div>
           <h2 class="text-sm font-medium text-zinc-300">Article titles</h2>
@@ -78,11 +79,44 @@
 
       function showSnapshot(context) {
         const body = document.getElementById("snapshot-body");
+        const asOf = document.getElementById("snapshot-as-of");
+        body.replaceChildren();
         if (!context || context.snapshot_missing || !context.snapshot) {
-          body.textContent = "snapshot missing";
+          asOf.textContent = "snapshot missing";
           return;
         }
-        body.textContent = JSON.stringify(context.snapshot, null, 2);
+        const snapshot = context.snapshot;
+        asOf.textContent = "As of " + (snapshot.updated_at || "unknown time");
+        const current = snapshot.spend_is_current === true;
+        const lastPeriod = snapshot.period_key
+          ? " in " + snapshot.period_key
+          : ", period unknown";
+        const rows = [
+          ["subscription status", snapshot.subscription_status],
+          ["billing status", snapshot.billing_status],
+          ["usage limits setup", snapshot.usage_limits_setup_id],
+          ["current period end", snapshot.current_period_end],
+          ["cancel at period end", snapshot.cancel_at_period_end],
+          ["pay as you go", snapshot.pay_as_you_go_enabled],
+          ["included credits", snapshot.included_credits],
+          current
+            ? ["spent credits (" + snapshot.period_key + ")", snapshot.spent_credits]
+            : [
+                "spent credits",
+                "not recorded for this period (last recorded: " +
+                  snapshot.spent_credits + lastPeriod + ")",
+              ],
+        ];
+        rows.forEach(([label, value], index) => {
+          const term = document.createElement("dt");
+          const detail = document.createElement("dd");
+          term.textContent = label;
+          detail.textContent = value ?? "none";
+          if (!current && index === rows.length - 1) {
+            term.className = detail.className = "text-red-400";
+          }
+          body.append(term, detail);
+        });
       }
 
       function showArticles(titles) {
