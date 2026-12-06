@@ -1,7 +1,8 @@
 # SFS support workspace UI refresh
 
-Implemented on `feat/chatgpt-style-support-ui/am`. The deployment candidate
-includes the snapshot freshness backend already running in production.
+Implemented on `feat/chatgpt-style-support-ui/am` and deployed to production on
+6 December 2026. The release includes the snapshot freshness backend that was
+already running in production.
 
 ## Design and behavior
 
@@ -54,10 +55,11 @@ endpoint and normal ticket CDC path.
 
 ## Validation
 
-The targeted Python suite covers page rendering, local assets, message ordering,
-the additive staff response, and staff/non-staff authorization. Existing health
-and auth tests are included: 14 tests pass. The touched Python files pass ruff
-lint and formatting. JavaScript passes Node syntax checks.
+The full Python suite passes: **89 tests**, with the isolated local Postgres
+checks enabled. Coverage includes page rendering, local assets, message ordering,
+the additive staff response, staff/non-staff authorization, health, and existing
+snapshot and support workflows. App-wide ruff lint and formatting checks pass.
+JavaScript passes Node syntax checks.
 
 A local headless-browser smoke run checks desktop and 390px phone layouts,
 search, status tabs and their keyboard navigation, failed refresh/retry, literal
@@ -65,14 +67,57 @@ rendering of an HTML-shaped ticket title, conversation history, drafts, failed
 send/retry, stale spend, sign-out cleanup, sign-in recovery and non-staff rejection.
 Screenshots are saved in `/tmp/sfs-ui-preview/`. Browser verification uses isolated
 Firebase/API fixtures and synthetic example.test accounts; it does not create
-production messages or prove a new production deployment.
+production messages. The same browser checks also passed against the preview
+revision's real pages and assets before promotion.
 
 Integrating the already-deployed snapshot commit also brings in its existing lint
-and test fixes. The app-wide lint and formatting checks now pass. The full suite
-is run with the isolated local Postgres checks enabled before deployment. The
-existing ticket-page rendering test checks the new accessible “Send reply” control
-instead of the previous “Post” label. FastAPI lifecycle and dependency deprecation
-warnings remain unrelated to the UI.
+and test fixes. The existing ticket-page rendering test checks the new accessible
+“Send reply” control instead of the previous “Post” label. The test run reports
+19 existing deprecation warnings from LangSmith and FastAPI startup lifecycle APIs;
+they do not fail validation.
+
+## Production deployment
+
+| Item | Value |
+| --- | --- |
+| Service | `study-forge-support` |
+| Project / region | `study-forge-202604` / `asia-east1` |
+| Live inbox | <https://study-forge-support-7ruwut7k4a-de.a.run.app/staff> |
+| Runtime source commit | `dda08a0e8130ad19ae29b1fd50d448f173448784` |
+| Cloud Run revision | `study-forge-support-ui-dda08a0e` |
+| Cloud Build | `826ff09e-3fee-4011-8b52-aa3d54239c82` |
+| Image digest | `sha256:a9092c66a9047bdb2ae6f0be98a13546ddb4ac8fe38e59f1be8dbb9272ee3487` |
+| Traffic | 100% to the UI revision |
+| Verified | 6 December 2026, 14:06 Hong Kong time |
+| Previous revision retained | `study-forge-support-snapshot-20c6af8` |
+
+The container was built from an archive of committed runtime files only:
+`Dockerfile`, `pyproject.toml`, `README.md`, `app/`, and `seed/`. Local environment
+files, credentials, Terraform state, caches and development dependencies were not
+uploaded. Cloud Run first deployed the candidate with no production traffic and
+a temporary preview tag, then promoted the tested revision to 100%. The preview
+tag was removed after production verification.
+
+Checks against both the preview and canonical production host confirmed:
+
+- `/health` returns HTTP 200 and `{"ok": true}`.
+- The landing page, inbox and ticket page return the new shell.
+- All five CSS/JavaScript assets return HTTP 200 and match the committed bytes.
+- Unauthenticated account, queue and ticket API reads return HTTP 401.
+- The existing service account, environment and secret references, Cloud SQL
+  attachment, scaling limits, port, resource settings, startup probe, timeout and
+  concurrency are preserved.
+- Revision startup succeeds, with no ERROR or HTTP 5xx entries observed during
+  deployment and verification.
+
+In the existing signed-in Chrome session, the canonical production ticket page
+loaded the real conversation and prior staff acknowledgement, private draft,
+source articles and legacy snapshot spend warning. This read-only check also
+confirmed that the existing Firebase staff session continued to work. No new
+production reply was sent as part of the UI deployment.
+
+For rollback, route 100% of service traffic back to
+`study-forge-support-snapshot-20c6af8`. The UI release adds no schema migration.
 
 ## Release boundary
 
