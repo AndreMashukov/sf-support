@@ -76,7 +76,7 @@ and test fixes. The existing ticket-page rendering test checks the new accessibl
 19 existing deprecation warnings from LangSmith and FastAPI startup lifecycle APIs;
 they do not fail validation.
 
-## Production deployment
+## Initial UI production deployment
 
 | Item | Value |
 | --- | --- |
@@ -145,3 +145,27 @@ does not initialize all accounts or change the StudyForge snapshot triggers.
 The full Python suite now passes 93 tests, including four fallback/context
 regressions. The browser smoke checks also cover late snapshots, a still-missing
 snapshot, and preservation of the original snapshot when a later row exists.
+
+This follow-up was deployed on 6 December 2026 with runtime source commit
+`8cd25adfad1c04332ebc19c13042d7677f314b6a`, Cloud Build
+`107aea55-620c-4daa-8943-d739f7411fc6`, and Cloud Run revision
+`study-forge-support-backfill-8cd25adf` (100% production traffic). The image digest
+is `sha256:fdca116b7cc67e1a2837ac7ffe15784793e27a38b1c9bbc8ac13d3136ecd04b6`.
+The preceding UI revision `study-forge-support-ui-dda08a0e` remains available for
+rollback. Service configuration and secrets were preserved; no schema change or
+Firebase Functions deployment was needed.
+
+The requested single-user backfill was published through the existing filtered
+snapshot subscription and acknowledged with HTTP 204. A read-only database check
+confirmed every copied field matched the source and that the original ticket
+context, draft, citations, trace, write ID, and message count were unchanged.
+An initialized usage period without `spentCredits` is treated as zero, matching
+StudyForge's usage-limits service and snapshot publisher. Source subscription
+dates are copied as recorded, rather than inferred or advanced.
+
+The preview passed the desktop/mobile browser checks, asset comparisons, health
+checks, and unauthenticated API rejection checks before promotion. The canonical
+production page was then verified in the existing signed-in staff browser: the
+previously missing account panel showed the backfilled data and the explicit
+post-creation notice. No new production message or paid copilot generation was
+triggered. The 19 existing dependency/lifecycle deprecation warnings remain.
