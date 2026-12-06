@@ -639,6 +639,12 @@ def get_ticket_for_staff(ticket_id: str) -> dict[str, Any] | None:
             context = ticket.staff_context
             if not isinstance(context, dict):
                 context = {}
+            # A later backfill must not rewrite what the copilot saw originally.
+            latest_snapshot = (
+                get_account_snapshot(ticket.user_id)
+                if context.get("snapshot_missing") or not context.get("snapshot")
+                else None
+            )
             return {
                 "id": str(ticket.id),
                 "user_id": ticket.user_id,
@@ -675,6 +681,7 @@ def get_ticket_for_staff(ticket_id: str) -> dict[str, Any] | None:
                     )
                 ],
                 "staff_context": context,
+                "latest_account_snapshot": latest_snapshot,
                 "suggested_reply": ticket.suggested_reply,
                 "suggested_citations": list(ticket.suggested_citations or []),
                 "progress": copilot_progress(context or None, ticket.suggested_reply),

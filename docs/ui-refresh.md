@@ -130,3 +130,18 @@ remain supported.
 
 Ticket closing, automatic notifications, article editing, backend model prompts
 and the support event infrastructure are outside this UI refresh.
+
+## Follow-up: snapshots backfilled after ticket creation
+
+When the original staff context has no snapshot, the staff ticket read also
+returns `latest_account_snapshot` from the ticket owner's account row. The UI
+labels this fallback “Latest account data” and explains that the original copilot
+did not have it. An original ticket snapshot always takes precedence over the
+latest row. The ticket's saved context, draft, trace and messages are preserved.
+
+This supports targeted backfills through the existing `account.snapshot.updated`
+Pub/Sub path without re-running paid generation or rewriting ticket history. It
+does not initialize all accounts or change the StudyForge snapshot triggers.
+The full Python suite now passes 93 tests, including four fallback/context
+regressions. The browser smoke checks also cover late snapshots, a still-missing
+snapshot, and preservation of the original snapshot when a later row exists.

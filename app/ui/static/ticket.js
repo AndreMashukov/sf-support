@@ -23,13 +23,14 @@
     replyVersion += 1;
     updateComposer();
   });
-  function showSnapshot(context) {
+  function showSnapshot(context, latestSnapshot) {
     const body = document.getElementById("snapshot-body");
     const notice = document.getElementById("snapshot-notice");
     body.replaceChildren();
     notice.hidden = true;
-    const snapshot = context && context.snapshot;
-    if (!snapshot || context.snapshot_missing) {
+    const original = context && !context.snapshot_missing && context.snapshot;
+    const snapshot = original || latestSnapshot;
+    if (!snapshot) {
       setText(
         "snapshot-asof",
         "No account snapshot was available when this ticket was created.",
@@ -38,8 +39,13 @@
     }
     setText(
       "snapshot-asof",
-      `At ticket creation · ${snapshot.updated_at ? ui.date(snapshot.updated_at, true) : "Date unknown"}`,
+      `${original ? "At ticket creation" : "Latest account data"} · ${snapshot.updated_at ? ui.date(snapshot.updated_at, true) : "Date unknown"}`,
     );
+    const notices = original
+      ? []
+      : [
+          "Added after ticket creation. The original copilot did not have this account snapshot.",
+        ];
     const current =
       snapshot.spend_is_current === true &&
       /^\d{4}-(0[1-9]|1[0-2])$/.test(snapshot.period_key || "");
@@ -83,7 +89,12 @@
       body.append(row);
     }
     if (!current) {
-      notice.textContent = `Spend was not recorded for the ticket's current period. Last recorded: ${snapshot.spent_credits ?? "unknown"} credits${snapshot.period_key ? ` in ${snapshot.period_key}` : ", period unknown"}.`;
+      notices.push(
+        `Spend was not recorded for ${original ? "the ticket's" : "the"} current period. Last recorded: ${snapshot.spent_credits ?? "unknown"} credits${snapshot.period_key ? ` in ${snapshot.period_key}` : ", period unknown"}.`,
+      );
+    }
+    if (notices.length) {
+      notice.textContent = notices.join(" ");
       notice.hidden = false;
     }
   }
@@ -183,7 +194,7 @@
     }
     renderThread(ticket.messages);
     const context = ticket.staff_context || {};
-    showSnapshot(context);
+    showSnapshot(context, ticket.latest_account_snapshot);
     showArticles(context.article_titles);
     showGraph(ticket.progress || {});
     const draft = document.getElementById("draft");

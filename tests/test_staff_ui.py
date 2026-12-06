@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -46,6 +47,9 @@ def test_staff_ticket_includes_ordered_conversation(monkeypatch) -> None:
     db = MagicMock()
     db.get.return_value = ticket
     monkeypatch.setattr("app.support_bus.postgres_copy.SessionLocal", lambda: db)
+    monkeypatch.setattr(
+        "app.support_bus.postgres_copy.get_account_snapshot", lambda _: None
+    )
 
     result = get_ticket_for_staff(str(TICKET_ID))
 
@@ -60,6 +64,59 @@ def test_staff_ticket_includes_ordered_conversation(monkeypatch) -> None:
     assert result["messages"][0]["body"] == "<script>untrusted ticket text</script>"
     assert "options" in db.get.call_args.kwargs
     db.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "context,latest,should_read_latest",
+    [
+        (
+            {"snapshot_missing": True, "snapshot": None},
+            {"included_credits": 2000},
+            True,
+        ),
+        ({"snapshot_missing": True, "snapshot": None}, None, True),
+        (
+            {"snapshot_missing": False, "snapshot": {"included_credits": 1500}},
+            {"included_credits": 2000},
+            False,
+        ),
+        (None, {"included_credits": 2000}, True),
+    ],
+)
+def test_later_snapshot_does_not_rewrite_original_context(
+    monkeypatch, context, latest, should_read_latest
+) -> None:
+    ticket = Ticket(
+        id=TICKET_ID,
+        user_id="ticket-owner",
+        user_email="owner@example.test",
+        title="A billing question",
+        category=TicketCategory.billing,
+        status=TicketStatus.open,
+        staff_context=context,
+        suggested_reply="Original draft",
+        suggested_citations=[],
+    )
+    ticket.messages = []
+    db = MagicMock()
+    db.get.return_value = ticket
+    read_latest = MagicMock(return_value=latest)
+    monkeypatch.setattr("app.support_bus.postgres_copy.SessionLocal", lambda: db)
+    monkeypatch.setattr(
+        "app.support_bus.postgres_copy.get_account_snapshot", read_latest
+    )
+
+    result = get_ticket_for_staff(str(TICKET_ID))
+
+    assert result["staff_context"] == (context or {})
+    assert result["latest_account_snapshot"] == (latest if should_read_latest else None)
+    assert result["suggested_reply"] == "Original draft"
+    assert ticket.staff_context == context
+    db.commit.assert_not_called()
+    if should_read_latest:
+        read_latest.assert_called_once_with("ticket-owner")
+    else:
+        read_latest.assert_not_called()
 
 
 def test_conversation_is_not_exposed_to_non_staff(monkeypatch) -> None:
