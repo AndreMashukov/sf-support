@@ -1,185 +1,27 @@
-<!doctype html>
-<html lang="en" class="bg-black text-white">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Staff ticket</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            colors: {
-              card: "#111111",
-              line: "#27272a",
-              primary: "#8b5cf6",
-              accent: "#22c55e",
-            },
-          },
-        },
-      };
-    </script>
-  </head>
-  <body class="min-h-screen bg-black text-white">
-    <header class="border-b border-line px-6 py-4 flex items-center justify-between">
-      <div>
-        <p class="text-xs uppercase tracking-wide text-zinc-500">StudyForge Support</p>
-        <h1 class="text-xl font-semibold" id="ticket-title">Staff ticket</h1>
-      </div>
-      <a class="text-sm text-primary" href="/staff">Queue</a>
-    </header>
-    <main class="max-w-5xl mx-auto px-6 py-8 grid gap-6 lg:grid-cols-2">
-      <section class="rounded-xl border border-line bg-card p-4 lg:col-span-2">
-        {% include "partials/firebase_auth.html" %}
-        <p id="ticket-status" class="mt-3 text-sm text-zinc-400">Sign in to load this ticket.</p>
-      </section>
-      <section class="rounded-xl border border-line bg-card p-4" id="graph" hidden>
-        <h2 class="text-sm font-medium text-zinc-300">Copilot graph</h2>
-        <p id="graph-label" class="mt-1 text-sm text-primary"></p>
-        <ol id="graph-steps" class="mt-4 space-y-2"></ol>
-        <p id="langsmith" class="mt-4 text-xs text-zinc-500"></p>
-      </section>
-      <section class="rounded-xl border border-line bg-card p-4 space-y-4" id="facts" hidden>
-        <div>
-          <h2 class="text-sm font-medium text-zinc-300">Account snapshot</h2>
-          <pre id="snapshot-body" class="mt-2 text-xs text-zinc-300 whitespace-pre-wrap"></pre>
-        </div>
-        <div>
-          <h2 class="text-sm font-medium text-zinc-300">Article titles</h2>
-          <ul id="article-list" class="mt-2 text-sm text-zinc-300 list-disc pl-5"></ul>
-        </div>
-      </section>
-      <section class="rounded-xl border border-line bg-card p-4 lg:col-span-2" id="draft" hidden>
-        <h2 class="text-sm font-medium text-zinc-300">Suggested reply</h2>
-        <p id="no-draft" class="mt-2 text-sm text-zinc-500" hidden>No draft.</p>
-        <form id="reply-form" class="mt-3 space-y-3">
-          <textarea
-            id="reply-body"
-            name="body"
-            rows="8"
-            required
-            class="w-full rounded-lg border border-line bg-black px-3 py-2 text-sm"
-          ></textarea>
-          <button type="submit" class="rounded-lg bg-primary px-4 py-2 text-sm font-medium">
-            Post to user
-          </button>
-        </form>
-        <p id="post-status" class="mt-2 text-sm text-zinc-400"></p>
-      </section>
-    </main>
-    <script>
-      const ticketId = {{ ticket_id | tojson }};
-      const stepTone = {
-        done: "border-accent text-accent",
-        skipped: "border-zinc-600 text-zinc-400",
-        failed: "border-red-500 text-red-400",
-        waiting: "border-zinc-700 text-zinc-500",
-      };
-
-      function showSnapshot(context) {
-        const body = document.getElementById("snapshot-body");
-        if (!context || context.snapshot_missing || !context.snapshot) {
-          body.textContent = "snapshot missing";
-          return;
-        }
-        body.textContent = JSON.stringify(context.snapshot, null, 2);
-      }
-
-      function showArticles(titles) {
-        const list = document.getElementById("article-list");
-        list.replaceChildren();
-        const names = Array.isArray(titles) ? titles : [];
-        if (!names.length) {
-          const item = document.createElement("li");
-          item.textContent = "None retrieved";
-          list.appendChild(item);
-          return;
-        }
-        for (const title of names) {
-          const item = document.createElement("li");
-          item.textContent = title;
-          list.appendChild(item);
-        }
-      }
-
-      function showGraph(progress) {
-        const section = document.getElementById("graph");
-        section.hidden = false;
-        document.getElementById("graph-label").textContent =
-          (progress && progress.label) || "Pending";
-        const steps = document.getElementById("graph-steps");
-        steps.replaceChildren();
-        for (const step of (progress && progress.steps) || []) {
-          const item = document.createElement("li");
-          const tone = stepTone[step.status] || stepTone.waiting;
-          item.className = "rounded-lg border px-3 py-2 text-sm " + tone;
-          item.textContent = step.label + (step.detail ? " — " + step.detail : "");
-          steps.appendChild(item);
-        }
-        const runId = progress && progress.langsmith_run_id;
-        document.getElementById("langsmith").textContent = runId
-          ? "LangSmith run " + runId
-          : "No LangSmith run id on this ticket.";
-      }
-
-      async function loadTicket() {
-        const token = window.__sfsToken;
-        if (!token) return;
-        const response = await fetch("/api/tickets/" + ticketId, {
-          headers: { Authorization: "Bearer " + token },
-        });
-        const payload = await response.json().catch(() => ({}));
-        const status = document.getElementById("ticket-status");
-        if (!response.ok) {
-          status.textContent = payload.detail || "Could not load ticket";
-          return;
-        }
-        status.textContent = payload.category + " · " + payload.status;
-        document.getElementById("ticket-title").textContent = payload.title || "Staff ticket";
-        showGraph(payload.progress);
-        document.getElementById("facts").hidden = false;
-        showSnapshot(payload.staff_context || {});
-        showArticles((payload.staff_context || {}).article_titles);
-        const draft = document.getElementById("draft");
-        const noDraft = document.getElementById("no-draft");
-        const reply = document.getElementById("reply-body");
-        draft.hidden = false;
-        if (payload.suggested_reply) {
-          reply.value = payload.suggested_reply;
-          noDraft.hidden = true;
-        } else {
-          reply.value = "";
-          noDraft.hidden = false;
-        }
-      }
-
-      document.addEventListener("sfs-ready", () => {
-        loadTicket().catch((err) => {
-          document.getElementById("ticket-status").textContent =
-            err instanceof Error ? err.message : "Could not load ticket";
-        });
-      });
-
-      document.getElementById("reply-form").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const token = window.__sfsToken;
-        const postStatus = document.getElementById("post-status");
-        if (!token) {
-          postStatus.textContent = "Sign in first";
-          return;
-        }
-        const body = document.getElementById("reply-body").value;
-        const response = await fetch("/api/tickets/" + ticketId + "/messages", {
-          method: "POST",
-          headers: {
-            Authorization: "Bearer " + token,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ body }),
-        });
-        const payload = await response.json().catch(() => ({}));
-        postStatus.textContent = response.ok ? "Posted" : payload.detail || "Post failed";
-      });
-    </script>
-  </body>
-</html>
+{% extends "base.html" %}
+{% block title %}Conversation · StudyForge Support{% endblock %}
+{% block page %}ticket{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', path='ticket.js').path }}"></script>{% endblock %}
+{% block actions %}<button class="icon-button" id="refresh-ticket" type="button" aria-label="Refresh conversation" title="Refresh conversation">{{ icon('refresh') }}</button><button class="button" id="toggle-details" type="button" aria-expanded="true" aria-controls="ticket-details">{{ icon('details', 'icon icon-small') }}Details</button>{% endblock %}
+{% block content %}
+<script id="ticket-id" type="application/json">{{ ticket_id | tojson }}</script>
+<section class="auth-gate" data-auth-gate><span class="brand-mark brand-mark-large">s<span>f</span></span><h1>Pick up the conversation.</h1><p id="gate-message">Checking your session…</p><button class="button button-primary" data-open-auth hidden>Sign in to continue</button></section>
+<div data-protected hidden>
+  <div id="ticket-error" class="error-banner" role="alert" hidden style="margin: 15px 30px"><span></span><button type="button" id="retry-ticket">Try again</button></div>
+  <div class="ticket-workspace" id="ticket-workspace" hidden>
+    <section class="conversation" aria-label="Ticket conversation"><div class="conversation-inner">
+      <header class="ticket-heading"><a class="eyebrow" href="/staff">Inbox / Conversation</a><h1 id="ticket-title">Loading conversation…</h1><div class="ticket-meta"><span class="badge" id="ticket-status"></span><span id="ticket-category"></span><span class="meta-divider">·</span><span id="ticket-person"></span><span id="ticket-created"></span></div><a class="ticket-source" id="ticket-source" target="_blank" rel="noopener noreferrer" hidden></a></header>
+      <ol class="thread" id="thread" aria-label="Messages"></ol><p class="snapshot-asof" id="thread-empty" hidden>No messages have been recorded on this ticket.</p>
+      <section class="copilot-draft" id="draft" aria-labelledby="draft-title" hidden><div class="draft-heading">{{ icon('sparkles') }}<h2 id="draft-title">Suggested reply</h2><span class="private-label">Only visible to staff</span></div><p class="draft-copy" id="draft-copy"></p><div class="draft-footer"><span id="draft-description">Review and personalize before sending.</span><button class="button" id="use-draft" type="button">Use draft {{ icon('arrow', 'icon icon-small') }}</button></div></section>
+      <div class="composer-area"><form class="composer" id="reply-form"><label class="skip-link" for="reply-body">Reply to the user</label><textarea id="reply-body" name="body" rows="2" placeholder="Write a thoughtful reply…" required aria-label="Reply to the user"></textarea><div class="composer-bottom"><span class="composer-recipient" id="composer-recipient">Reply to user</span><button class="send-button" type="submit" id="send-reply" aria-label="Send reply" title="Send reply" disabled>{{ icon('arrow') }}</button></div></form><p class="post-status" id="post-status" role="status" aria-live="polite"></p><p class="composer-hint">Replies are sent to the user · <span id="send-shortcut">⌘ Enter</span> to send</p></div>
+    </div></section>
+    <aside class="ticket-details" id="ticket-details" aria-label="Ticket details">
+      <section class="detail-section"><h2>Ticket details</h2><dl class="facts-list"><div class="fact-row"><dt>Category</dt><dd id="detail-category"></dd></div><div class="fact-row"><dt>Opened</dt><dd id="detail-created"></dd></div><div class="fact-row"><dt>Status</dt><dd id="detail-status"></dd></div></dl></section>
+      <section class="detail-section" id="facts"><h2>Account snapshot</h2><p class="snapshot-asof" id="snapshot-asof">At ticket creation</p><dl class="facts-list" id="snapshot-body"></dl><p class="snapshot-notice" id="snapshot-notice" hidden></p></section>
+      <section class="detail-section"><h2>Sources</h2><ul class="article-list" id="article-list"></ul></section>
+      <details class="detail-section" id="graph"><summary>Copilot activity</summary><span class="badge" id="graph-label"></span><ol class="graph-steps" id="graph-steps"></ol><p class="trace-id" id="langsmith"></p></details>
+    </aside>
+  </div>
+  <div class="workspace-content loading-lines" id="ticket-loading" aria-label="Loading conversation"><div class="loading-line"></div><div class="loading-line"></div></div>
+</div>
+{% endblock %}

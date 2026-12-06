@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import OperationalError
 
@@ -18,6 +19,11 @@ logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "ui" / "templates"))
 
 app = FastAPI(title="StudyForge Support", version="0.1.0")
+app.mount(
+    "/static",
+    StaticFiles(directory=str(Path(__file__).parent / "ui" / "static")),
+    name="static",
+)
 app.include_router(api_router)
 app.include_router(cdc_router)
 app.include_router(consumer_router)

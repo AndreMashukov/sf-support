@@ -579,10 +579,7 @@ def list_staff_tickets(*, limit: int = 40) -> list[dict[str, Any]]:
         db = SessionLocal()
         try:
             rows = (
-                db.query(Ticket)
-                .order_by(Ticket.created_at.desc())
-                .limit(limit)
-                .all()
+                db.query(Ticket).order_by(Ticket.created_at.desc()).limit(limit).all()
             )
             items = []
             for ticket in rows:
@@ -618,7 +615,9 @@ def get_ticket_for_staff(ticket_id: str) -> dict[str, Any] | None:
     try:
         db = SessionLocal()
         try:
-            ticket = db.get(Ticket, uuid.UUID(ticket_id))
+            ticket = db.get(
+                Ticket, uuid.UUID(ticket_id), options=[selectinload(Ticket.messages)]
+            )
             if ticket is None:
                 return None
             context = ticket.staff_context
@@ -627,9 +626,38 @@ def get_ticket_for_staff(ticket_id: str) -> dict[str, Any] | None:
             return {
                 "id": str(ticket.id),
                 "user_id": ticket.user_id,
+                "user_email": ticket.user_email,
                 "category": ticket.category.value,
                 "status": ticket.status.value,
                 "title": ticket.title,
+                "url": ticket.url,
+                "created_at": (
+                    ticket.created_at.isoformat() if ticket.created_at else None
+                ),
+                "messages": [
+                    {
+                        "id": str(message.id),
+                        "author_type": message.author_type.value,
+                        "author_id": message.author_id,
+                        "body": message.body,
+                        "created_at": (
+                            message.created_at.isoformat()
+                            if message.created_at
+                            else None
+                        ),
+                    }
+                    for message in sorted(
+                        ticket.messages,
+                        key=lambda message: (
+                            (
+                                message.created_at.isoformat()
+                                if message.created_at
+                                else ""
+                            ),
+                            str(message.id),
+                        ),
+                    )
+                ],
                 "staff_context": context,
                 "suggested_reply": ticket.suggested_reply,
                 "suggested_citations": list(ticket.suggested_citations or []),

@@ -1,0 +1,53 @@
+{% from "partials/icons.html" import icon %}
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>{% block title %}StudyForge Support{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='support.css').path }}" />
+    <script defer src="{{ url_for('static', path='support.js').path }}"></script>
+    {% block scripts %}{% endblock %}
+  </head>
+  <body data-page="{% block page %}home{% endblock %}" data-auth="loading">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <button class="sidebar-scrim" id="sidebar-scrim" aria-label="Close navigation" tabindex="-1"></button>
+    <aside class="sidebar" id="sidebar" aria-label="Support navigation">
+      <div class="sidebar-heading">
+        <a class="brand" href="/staff" aria-label="StudyForge Support home"><span class="brand-mark">s<span>f</span></span><span>StudyForge<span class="brand-subtitle">Support workspace</span></span></a>
+        <button class="icon-button sidebar-hide" data-toggle-sidebar aria-label="Collapse navigation" aria-controls="sidebar">{{ icon('sidebar') }}</button>
+      </div>
+      <nav class="primary-nav" aria-label="Main navigation">
+        <a class="nav-item {% if require_staff %}active{% endif %}" href="/staff" {% if require_staff %}aria-current="page"{% endif %}>{{ icon('inbox') }}<span>Inbox</span><span class="nav-count" id="nav-count" hidden></span></a>
+        {% if studyforge_web_url %}
+        <a class="nav-item" href="{{ studyforge_web_url.rstrip('/') }}/support">{{ icon('book') }}<span>Help &amp; support</span>{{ icon('external', 'icon icon-small nav-trailing') }}</a>
+        {% endif %}
+      </nav>
+      <div class="sidebar-section-heading"><span>Recent tickets</span><span class="subtle-dot" title="Latest tickets"></span></div>
+      <nav id="recent-tickets" class="recent-tickets" aria-label="Recent tickets"><p class="sidebar-placeholder">Your conversations will appear here.</p></nav>
+      <div class="sidebar-bottom">
+        {% if studyforge_web_url %}<a class="nav-item back-link" href="{{ studyforge_web_url }}">{{ icon('external') }}<span>Back to StudyForge</span></a>{% endif %}
+        <div class="account-row">
+          <button class="account-button" id="account-button" type="button" aria-haspopup="dialog" aria-controls="auth-dialog"><span class="avatar avatar-account" id="account-avatar">SF</span><span class="account-copy"><strong id="account-name">Your workspace</strong><span id="account-detail">Sign in to get started</span></span></button>
+          <button class="icon-button" id="signout" type="button" aria-label="Sign out" title="Sign out" hidden>{{ icon('logout') }}</button>
+        </div>
+      </div>
+    </aside>
+    <div class="app-main">
+      <header class="topbar">
+        <div class="topbar-leading"><button class="icon-button sidebar-show" data-toggle-sidebar aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="true">{{ icon('sidebar') }}</button><a class="workspace-label" href="/staff">StudyForge <span>/</span> <strong>Support</strong></a></div>
+        <div class="topbar-actions">{% block actions %}<span class="workspace-tag">Staff workspace</span>{% endblock %}</div>
+      </header>
+      <main id="main-content" tabindex="-1">{% block content %}{% endblock %}</main>
+    </div>
+    <dialog class="auth-dialog" id="auth-dialog" aria-labelledby="auth-title">
+      <button class="icon-button dialog-close" id="close-auth" type="button" aria-label="Close sign-in">{{ icon('close') }}</button>
+      <div class="auth-heading"><span class="brand-mark brand-mark-large">s<span>f</span></span><h2 id="auth-title">Welcome back</h2><p>Sign in to your support workspace.</p></div>
+      {% include "partials/firebase_auth.html" %}
+    </dialog>
+    <script id="firebase-config" type="application/json">{{ firebase_config | tojson }}</script>
+    <script id="require-staff" type="application/json">{{ require_staff | tojson }}</script>
+    <script type="module" src="{{ url_for('static', path='auth.js').path }}"></script>
+  </body>
+</html>

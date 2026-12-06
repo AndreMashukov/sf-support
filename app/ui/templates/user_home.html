@@ -1,16 +1,7 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>StudyForge Support</title>
-  </head>
-  <body>
-    <h1>StudyForge Support</h1>
-    <p>User tickets live in StudyForge at <code>/support</code>. This page is staff sign-in only if you need the queue. Anonymous tickets are not allowed.</p>
-    <p><a href="/staff">Staff queue</a></p>
-    {% if studyforge_web_url %}
-    <p><a href="{{ studyforge_web_url }}">Back to StudyForge</a></p>
-    {% endif %}
-    {% include "partials/firebase_auth.html" %}
-  </body>
-</html>
+{% extends "base.html" %}
+{% block content %}
+<div class="home-content"><span class="brand-mark brand-mark-large">s<span>f</span></span><h1>A little help.<br />A clearer next step.</h1><p class="home-description">Welcome to StudyForge Support. Find answers, keep a conversation going, or help someone move forward.</p><div class="home-options">
+  {% if studyforge_web_url %}<a class="home-option" href="{{ studyforge_web_url.rstrip('/') }}/support">{{ icon('message') }}<h2>I need a hand</h2><p>Ask a question, report a bug, or check in on a ticket in StudyForge.</p><span class="quiet-label">Open Help &amp; support {{ icon('chevron', 'icon icon-small') }}</span></a>{% endif %}
+  <a class="home-option" href="/staff">{{ icon('inbox') }}<h2>I'm here to help</h2><p>Open the staff queue, review the context, and pick up a conversation.</p><span class="quiet-label">Go to staff inbox {{ icon('chevron', 'icon icon-small') }}</span></a>
+</div><p class="home-footer">Anonymous tickets are not allowed. Sign in to StudyForge to contact support.</p></div>
+{% endblock %}

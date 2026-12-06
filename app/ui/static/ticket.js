@@ -1,0 +1,368 @@
+(() => {
+  const ui = window.sfs;
+  const ticketId = JSON.parse(document.getElementById("ticket-id").textContent);
+  const reply = document.getElementById("reply-body");
+  const send = document.getElementById("send-reply");
+  const postStatus = document.getElementById("post-status");
+  const error = document.getElementById("ticket-error");
+  const workspace = document.getElementById("ticket-workspace");
+  let ticket = null;
+  let posting = false;
+  let replyVersion = 0;
+  let requestId = 0;
+  const setText = (id, value) => {
+    document.getElementById(id).textContent = value;
+  };
+
+  function updateComposer() {
+    reply.style.height = "auto";
+    reply.style.height = `${Math.min(240, Math.max(54, reply.scrollHeight))}px`;
+    send.disabled = posting || !reply.value.trim();
+  }
+  reply.addEventListener("input", () => {
+    replyVersion += 1;
+    updateComposer();
+  });
+  function showSnapshot(context) {
+    const body = document.getElementById("snapshot-body");
+    const notice = document.getElementById("snapshot-notice");
+    body.replaceChildren();
+    notice.hidden = true;
+    const snapshot = context && context.snapshot;
+    if (!snapshot || context.snapshot_missing) {
+      setText(
+        "snapshot-asof",
+        "No account snapshot was available when this ticket was created.",
+      );
+      return;
+    }
+    setText(
+      "snapshot-asof",
+      `At ticket creation · ${snapshot.updated_at ? ui.date(snapshot.updated_at, true) : "Date unknown"}`,
+    );
+    const current =
+      snapshot.spend_is_current === true &&
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(snapshot.period_key || "");
+    const entries = [
+      ["Subscription", snapshot.subscription_status || "Not recorded"],
+      ["Billing", snapshot.billing_status || "Not recorded"],
+      ["Included credits", snapshot.included_credits ?? "Not recorded"],
+      [
+        current ? `Spend (${snapshot.period_key})` : "Period spend",
+        current ? snapshot.spent_credits : "Not recorded",
+      ],
+      [
+        "Pay as you go",
+        snapshot.pay_as_you_go_enabled === true
+          ? "On"
+          : snapshot.pay_as_you_go_enabled === false
+            ? "Off"
+            : "Not recorded",
+      ],
+      [
+        "Period ends",
+        snapshot.current_period_end
+          ? ui.date(snapshot.current_period_end)
+          : "Not recorded",
+      ],
+      [
+        "Cancels at period end",
+        snapshot.cancel_at_period_end === true
+          ? "Yes"
+          : snapshot.cancel_at_period_end === false
+            ? "No"
+            : "Not recorded",
+      ],
+    ];
+    for (const [label, value] of entries) {
+      const row = ui.element("div", "fact-row");
+      row.append(
+        ui.element("dt", "", label),
+        ui.element("dd", "", String(value ?? "Not recorded")),
+      );
+      body.append(row);
+    }
+    if (!current) {
+      notice.textContent = `Spend was not recorded for the ticket's current period. Last recorded: ${snapshot.spent_credits ?? "unknown"} credits${snapshot.period_key ? ` in ${snapshot.period_key}` : ", period unknown"}.`;
+      notice.hidden = false;
+    }
+  }
+  function showArticles(titles) {
+    const list = document.getElementById("article-list");
+    list.replaceChildren();
+    const names = Array.isArray(titles) ? titles : [];
+    if (!names.length)
+      list.append(ui.element("li", "", "No help articles retrieved."));
+    for (const title of names) {
+      const row = ui.element("li");
+      row.append(ui.icon("book"), ui.element("span", "", title));
+      list.append(row);
+    }
+  }
+  function showGraph(progress) {
+    const steps = document.getElementById("graph-steps");
+    steps.replaceChildren();
+    const label = document.getElementById("graph-label");
+    label.textContent = progress.label || "Pending";
+    label.dataset.state = progress.state || "pending";
+    for (const step of progress.steps || []) {
+      const row = ui.element("li", "graph-step");
+      row.dataset.state = step.status;
+      row.append(ui.element("span", "", step.label));
+      if (step.detail)
+        row.append(ui.element("p", "graph-step-detail", step.detail));
+      steps.append(row);
+    }
+    setText(
+      "langsmith",
+      progress.langsmith_run_id ? `Trace ${progress.langsmith_run_id}` : "",
+    );
+  }
+  function renderThread(messages) {
+    const list = document.getElementById("thread");
+    list.replaceChildren();
+    const items = Array.isArray(messages) ? messages : [];
+    document.getElementById("thread-empty").hidden = items.length > 0;
+    for (const message of items) {
+      const staff = message.author_type === "staff";
+      const author = staff
+        ? "Support team"
+        : message.author_type === "system"
+          ? "System"
+          : ticket.user_email || "StudyForge user";
+      const row = ui.element("li", "message");
+      row.dataset.author = message.author_type;
+      const content = ui.element("div", "message-content");
+      const heading = ui.element("div", "message-heading");
+      const time = ui.element("time", "", ui.relative(message.created_at));
+      if (message.created_at) time.dateTime = message.created_at;
+      time.title = ui.date(message.created_at, true);
+      heading.append(ui.element("strong", "", author), time);
+      content.append(
+        heading,
+        ui.element("p", "message-body", message.body || ""),
+      );
+      row.append(
+        ui.element("span", "avatar", staff ? "SF" : ui.initials(author)),
+        content,
+      );
+      list.append(row);
+    }
+  }
+  function render() {
+    document.title = `${ticket.title || "Conversation"} · StudyForge Support`;
+    setText("ticket-title", ticket.title || "Conversation");
+    setText("ticket-status", ticket.status === "closed" ? "Closed" : "Open");
+    document.getElementById("ticket-status").dataset.state = ticket.status;
+    setText("ticket-category", ui.category(ticket.category));
+    setText("ticket-person", ticket.user_email || "StudyForge user");
+    setText(
+      "ticket-created",
+      ticket.created_at ? `Opened ${ui.relative(ticket.created_at)}` : "",
+    );
+    setText("detail-category", ui.category(ticket.category));
+    setText(
+      "detail-created",
+      ticket.created_at ? ui.date(ticket.created_at) : "Not recorded",
+    );
+    setText("detail-status", ticket.status === "closed" ? "Closed" : "Open");
+    setText("composer-recipient", `Reply to ${ticket.user_email || "user"}`);
+    const source = document.getElementById("ticket-source");
+    source.hidden = true;
+    if (ticket.url) {
+      try {
+        const url = new URL(ticket.url);
+        if (["https:", "http:"].includes(url.protocol)) {
+          source.href = url.href;
+          source.textContent = url.hostname + url.pathname;
+          source.hidden = false;
+        }
+      } catch {
+        /* Invalid legacy URLs are not navigation targets. */
+      }
+    }
+    renderThread(ticket.messages);
+    const context = ticket.staff_context || {};
+    showSnapshot(context);
+    showArticles(context.article_titles);
+    showGraph(ticket.progress || {});
+    const draft = document.getElementById("draft");
+    draft.hidden = !ticket.suggested_reply;
+    setText("draft-copy", ticket.suggested_reply || "");
+    workspace.hidden = false;
+    updateComposer();
+  }
+  async function load() {
+    const id = ++requestId;
+    error.hidden = true;
+    const refresh = document.getElementById("refresh-ticket");
+    refresh.disabled = true;
+    refresh.classList.add("is-loading");
+    document.getElementById("ticket-loading").hidden = Boolean(ticket);
+    try {
+      const payload = await ui.request(
+        `/api/tickets/${encodeURIComponent(ticketId)}`,
+      );
+      if (id !== requestId) return;
+      ticket = payload;
+      render();
+    } catch (err) {
+      if (id !== requestId || err.name === "AbortError") return;
+      error.querySelector("span").textContent =
+        err instanceof Error
+          ? err.message
+          : "Could not load this conversation.";
+      error.hidden = false;
+    } finally {
+      if (id === requestId) {
+        refresh.disabled = false;
+        refresh.classList.remove("is-loading");
+        document.getElementById("ticket-loading").hidden = true;
+      }
+    }
+  }
+  document.getElementById("use-draft").addEventListener("click", () => {
+    if (
+      reply.value.trim() &&
+      !window.confirm("Replace your unsent reply with the suggested draft?")
+    )
+      return;
+    reply.value = ticket.suggested_reply || "";
+    replyVersion += 1;
+    updateComposer();
+    reply.focus();
+  });
+  const details = document.getElementById("toggle-details");
+  document.body.dataset.detailsOpen = String(
+    !window.matchMedia("(max-width: 1000px)").matches,
+  );
+  details.setAttribute("aria-expanded", document.body.dataset.detailsOpen);
+  details.addEventListener("click", () => {
+    const open = document.body.dataset.detailsOpen !== "true";
+    document.body.dataset.detailsOpen = String(open);
+    details.setAttribute("aria-expanded", String(open));
+    if (open && window.matchMedia("(max-width: 1000px)").matches)
+      document
+        .getElementById("ticket-details")
+        .scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.getElementById("refresh-ticket").addEventListener("click", load);
+  document.getElementById("retry-ticket").addEventListener("click", load);
+  document.addEventListener("sfs-ready", () => {
+    load();
+    ui.request("/api/tickets")
+      .then((payload) =>
+        ui.recent(Array.isArray(payload.items) ? payload.items : [], ticketId),
+      )
+      .catch((err) => {
+        if (err.name !== "AbortError" && ui.me) {
+          document
+            .getElementById("recent-tickets")
+            .replaceChildren(
+              ui.element(
+                "p",
+                "sidebar-placeholder",
+                "Recent tickets are unavailable.",
+              ),
+            );
+        }
+      });
+  });
+  document.addEventListener("sfs-signed-out", () => {
+    requestId += 1;
+    ticket = null;
+    posting = false;
+    reply.value = "";
+    replyVersion += 1;
+    workspace.hidden = true;
+    document.getElementById("thread").replaceChildren();
+    document.getElementById("snapshot-body").replaceChildren();
+    document.getElementById("article-list").replaceChildren();
+    setText("draft-copy", "");
+    document.getElementById("graph-steps").replaceChildren();
+    for (const id of [
+      "ticket-title",
+      "ticket-status",
+      "ticket-category",
+      "ticket-person",
+      "ticket-created",
+      "detail-category",
+      "detail-created",
+      "detail-status",
+      "composer-recipient",
+      "snapshot-asof",
+      "snapshot-notice",
+      "graph-label",
+      "langsmith",
+    ])
+      setText(id, "");
+    document.getElementById("ticket-source").removeAttribute("href");
+    setText("ticket-source", "");
+    document.getElementById("draft").hidden = true;
+    postStatus.textContent = "";
+    error.hidden = true;
+    document.title = "Conversation · StudyForge Support";
+    updateComposer();
+  });
+  const form = document.getElementById("reply-form");
+  reply.addEventListener("keydown", (event) => {
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      event.key === "Enter" &&
+      !send.disabled
+    ) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const body = reply.value.trim();
+    if (!body || posting) return;
+    const version = replyVersion;
+    const session = ui.sessionVersion;
+    posting = true;
+    postStatus.textContent = "Sending…";
+    postStatus.dataset.error = "false";
+    updateComposer();
+    try {
+      const result = await ui.request(
+        `/api/tickets/${encodeURIComponent(ticketId)}/messages`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ body }),
+        },
+      );
+      if (version === replyVersion) reply.value = "";
+      if (
+        ticket &&
+        !(ticket.messages || []).some((message) => message.id === result.id)
+      ) {
+        ticket.messages = [
+          ...(ticket.messages || []),
+          {
+            id: result.id,
+            author_type: "staff",
+            body,
+            created_at: new Date().toISOString(),
+          },
+        ];
+        renderThread(ticket.messages);
+      }
+      postStatus.textContent = "Reply sent.";
+    } catch (err) {
+      if (err.name === "AbortError" || session !== ui.sessionVersion) return;
+      postStatus.textContent =
+        err instanceof Error
+          ? err.message
+          : "Reply could not be sent. Your draft is still here.";
+      postStatus.dataset.error = "true";
+    } finally {
+      if (session === ui.sessionVersion) {
+        posting = false;
+        updateComposer();
+      }
+    }
+  });
+})();
