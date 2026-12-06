@@ -1,7 +1,7 @@
 # Event bus, Cloud SQL, Datastream ticket CDC, Pub/Sub push consumer for sf-support.
 
 terraform {
-  required_version = ">= 1.6.0"
+  required_version = ">= 1.7.0"
   required_providers {
     google = {
       source  = "hashicorp/google"
@@ -97,17 +97,11 @@ module "datastream_cdc" {
   depends_on              = [module.cloud_sql]
 }
 
-module "cdc" {
-  source             = "../../modules/cdc"
-  project_id         = var.project_id
-  project_number     = var.project_number
-  region             = var.region
-  firestore_location = var.region
-  cloud_run_service  = var.cloud_run_service
-  cloud_run_url      = var.cloud_run_url
-  events_topic       = module.event_hub.topic_name
-  dlq_topic          = module.event_hub.dlq_topic_name
-  depends_on         = [module.event_hub]
+removed {
+  from = module.cdc
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "google_pubsub_topic_iam_member" "runtime_publisher" {
@@ -129,10 +123,6 @@ output "support_events_topic" {
 
 output "eventarc_trigger_names" {
   value = [module.datastream_cdc.eventarc_trigger_name]
-}
-
-output "push_subscription" {
-  value = module.cdc.push_subscription
 }
 
 output "cloud_sql_connection_name" {

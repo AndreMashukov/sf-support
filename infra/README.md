@@ -1,5 +1,11 @@
 # Support event bus and ticket CDC (Terraform)
 
+**Support delivery has its own state and rollout:** see
+[support-delivery/README.md](envs/support-delivery/README.md). Use that root for
+command/snapshot subscriptions, DLQ, delivery IAM and alerts. The legacy `dev` root
+has non-destructive ownership-removal blocks; do not apply its database stack to
+repair delivery. The two push routes have separate event filters.
+
 ```bash
 cd infra/envs/dev
 cp terraform.tfvars.example terraform.tfvars
@@ -13,11 +19,13 @@ terraform apply
 This creates:
 
 - Pub/Sub `support-events` plus DLQ
-- Push subscription to sfs `/pubsub/push` (filter: `command.submitted`)
 - Cloud SQL Postgres 16 (pgvector) for tickets and Help index
 - Datastream stream: `tickets` and `messages` to GCS JSON
 - Eventarc on GCS object finalized to Cloud Run `/__eventarc/publish`
 - IAM for Cloud Run runtime (Pub/Sub publish, GCS read)
+
+The isolated delivery root creates command push and DLQ subscriptions and imports
+the existing snapshot subscription. All three are configured never to expire.
 
 First apply leaves the Datastream stream `NOT_STARTED`. After Cloud SQL has `tickets` and `messages`, run `terraform output -raw datastream_bootstrap_sql` (or `infra/sql/bootstrap-datastream.sql`): GRANTs, `REPLICATION`, publication `support_cdc`, and slot `support_cdc_slot` (create the slot as user `datastream`). Then `terraform apply -var='datastream_stream_desired_state=RUNNING'`.
 

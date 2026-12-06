@@ -74,13 +74,11 @@ resource "google_pubsub_topic_iam_member" "subscriber" {
   member  = google_service_account.subscriber.member
 }
 
-resource "google_pubsub_subscription" "dlq_catch_all" {
-  project                    = var.project_id
-  name                       = "${var.dlq_topic_name}-catchall"
-  topic                      = google_pubsub_topic.events_dlq.name
-  message_retention_duration = "${var.message_retention_days * 24 * 3600}s"
-  retain_acked_messages      = true
-  ack_deadline_seconds       = 60
+removed {
+  from = google_pubsub_subscription.dlq_catch_all
+  lifecycle {
+    destroy = false
+  }
 }
 
 output "topic_id" {

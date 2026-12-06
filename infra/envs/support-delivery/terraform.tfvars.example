@@ -1,0 +1,2 @@
+alert_email              = "owner@example.com"
+command_delivery_enabled = false
