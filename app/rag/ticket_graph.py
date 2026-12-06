@@ -5,12 +5,14 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import asdict, is_dataclass
+from datetime import datetime
 from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from app.rag import chat as rag_chat
 from app.rag.hybrid import hybrid_search
+from app.rag.snapshot_text import snapshot_lines
 from app.settings import settings
 from app.support_bus.postgres_copy import get_account_snapshot
 
@@ -37,19 +39,9 @@ class TicketCopilotState(TypedDict, total=False):
 _compiled_graph = None
 
 
-def snapshot_only_brief(snapshot: dict[str, Any]) -> str:
+def snapshot_only_brief(snapshot: dict[str, Any], now: datetime | None = None) -> str:
     """Quote snapshot fields. Does not compute a remaining balance."""
-    return (
-        "Account data (not a help article):\n"
-        f"subscription status: {snapshot.get('subscription_status')}\n"
-        f"billing status: {snapshot.get('billing_status')}\n"
-        f"usage limits setup: {snapshot.get('usage_limits_setup_id')}\n"
-        f"current period end: {snapshot.get('current_period_end')}\n"
-        f"cancel at period end: {snapshot.get('cancel_at_period_end')}\n"
-        f"pay as you go: {snapshot.get('pay_as_you_go_enabled')}\n"
-        f"included credits: {snapshot.get('included_credits')}\n"
-        f"spent credits: {snapshot.get('spent_credits')}"
-    )
+    return "\n".join(snapshot_lines(snapshot, now))
 
 
 def _ensure_langsmith_project() -> None:

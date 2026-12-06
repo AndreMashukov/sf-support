@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -459,6 +460,18 @@ def _as_int(value: object) -> int:
     return value
 
 
+def current_period_key(now: datetime | None = None) -> str:
+    """UTC "YYYY-MM". Same rule as StudyForge buildUsagePeriodKey."""
+    moment = (now or _utc_now()).astimezone(UTC)
+    return f"{moment.year:04d}-{moment.month:02d}"
+
+
+def _as_period_key(value: object) -> str | None:
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", value):
+        return value
+    return None
+
+
 def upsert_account_snapshot(payload: dict[str, Any]) -> bool:
     user_id = str(payload.get("user_id") or "").strip()
     updated_at = _parse_event_time(str(payload.get("updated_at") or ""))
@@ -490,6 +503,7 @@ def upsert_account_snapshot(payload: dict[str, Any]) -> bool:
         row.pay_as_you_go_enabled = bool(payload.get("pay_as_you_go_enabled"))
         row.included_credits = _as_int(payload.get("included_credits"))
         row.spent_credits = _as_int(payload.get("spent_credits"))
+        row.period_key = _as_period_key(payload.get("period_key"))
         row.updated_at = updated_at
         db.commit()
         return True
@@ -519,6 +533,8 @@ def get_account_snapshot(user_id: str) -> dict[str, Any] | None:
                 "pay_as_you_go_enabled": bool(row.pay_as_you_go_enabled),
                 "included_credits": int(row.included_credits),
                 "spent_credits": int(row.spent_credits),
+                "period_key": row.period_key,
+                "spend_is_current": row.period_key == current_period_key(),
                 "updated_at": row.updated_at.isoformat() if row.updated_at else None,
             }
         finally:

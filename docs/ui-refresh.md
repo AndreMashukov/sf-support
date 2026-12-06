@@ -1,7 +1,7 @@
 # SFS support workspace UI refresh
 
-Implemented locally on `feat/chatgpt-style-support-ui/am`. This work has not been
-deployed or pushed to main.
+Implemented on `feat/chatgpt-style-support-ui/am`. The deployment candidate
+includes the snapshot freshness backend already running in production.
 
 ## Design and behavior
 
@@ -67,18 +67,21 @@ Screenshots are saved in `/tmp/sfs-ui-preview/`. Browser verification uses isola
 Firebase/API fixtures and synthetic example.test accounts; it does not create
 production messages or prove a new production deployment.
 
-The existing app-wide lint gate still stops on four unrelated findings in
-`app/settings.py`, `app/support_bus/consumer.py` and `app/support_bus/worker.py`.
-The complete application test suite has not been claimed as passing. The targeted
-suite reports existing FastAPI lifecycle and dependency deprecation warnings.
+Integrating the already-deployed snapshot commit also brings in its existing lint
+and test fixes. The app-wide lint and formatting checks now pass. The full suite
+is run with the isolated local Postgres checks enabled before deployment. The
+existing ticket-page rendering test checks the new accessible “Send reply” control
+instead of the previous “Post” label. FastAPI lifecycle and dependency deprecation
+warnings remain unrelated to the UI.
 
 ## Release boundary
 
-This change starts from main plus the UI work. The previously deployed snapshot
-freshness backend commit `20c6af8` is still on its separate branch. A future
-application release must integrate that already-deployed backend before deploying
-the UI branch, so it does not regress production snapshot semantics. The new UI
-already accepts both the legacy and freshness-aware snapshot shapes.
+The release candidate combines main, the UI work, and the previously deployed
+snapshot freshness backend commit `20c6af8`. The template conflict was resolved in
+favor of the new layout; its separate `ticket.js` renderer retains the period and
+freshness behavior. Database models, schema upgrade and snapshot prompt handling
+match the already-deployed backend. Both legacy and freshness-aware snapshots
+remain supported.
 
 Ticket closing, automatic notifications, article editing, backend model prompts
 and the support event infrastructure are outside this UI refresh.

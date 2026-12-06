@@ -31,7 +31,7 @@ Messages on one **Ticket** from user, staff, or system (RAG draft). In-app only 
 _Avoid_: email thread, chat
 
 **Account snapshot**:
-One Postgres row per Firebase UID. A StudyForge Firestore trigger publishes `account.snapshot.updated` when billing fields or monthly spent credits change. Plan status plus included and spent credits. No Stripe ids and no prices. The ticket graph reads this row and does not call StudyForge.
+One Postgres row per Firebase UID. A StudyForge Firestore trigger publishes `account.snapshot.updated` when billing fields or monthly spent credits change. Plan status plus included and spent credits. No Stripe ids and no prices. Each snapshot records the UTC month (`period_key`) its spent credits belong to. Spend from an earlier or unknown month is never shown as current. The ticket graph reads this row and does not call StudyForge.
 _Avoid_: billing record, Stripe customer, live account lookup
 
 **Staff context**:

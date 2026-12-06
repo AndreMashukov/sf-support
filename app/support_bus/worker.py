@@ -125,7 +125,7 @@ def _persist_ask_turn_messages(
     )
     if user_row is None:
         raise RuntimeError(
-            "Failed to persist user ask_message for command %s" % command_id
+            f"Failed to persist user ask_message for command {command_id}"
         )
     system_row = append_ask_message(
         command_id=command_id,
@@ -135,7 +135,7 @@ def _persist_ask_turn_messages(
     )
     if system_row is None:
         raise RuntimeError(
-            "Failed to persist system ask_message for command %s" % command_id
+            f"Failed to persist system ask_message for command {command_id}"
         )
 
 

@@ -33,3 +33,19 @@ def test_snapshot_brief_when_grade_refused() -> None:
     )
     assert progress["state"] == "brief"
     assert progress["label"] == "Snapshot brief"
+
+
+def _snapshot_detail(context: dict) -> str:
+    steps = copilot_progress(context, None)["steps"]
+    return next(step["detail"] for step in steps if step["id"] == "snapshot")
+
+
+def test_snapshot_step_detail_states() -> None:
+    assert _snapshot_detail({"snapshot_missing": True}) == "Missing"
+    snapshot = {"updated_at": "2026-12-03T09:12:00+00:00", "period_key": "2026-12"}
+    current = {"snapshot": {**snapshot, "spend_is_current": True}}
+    assert _snapshot_detail(current) == "Loaded, as of 2026-12-03"
+    stale = {"snapshot": {**snapshot, "spend_is_current": False}}
+    assert _snapshot_detail(stale) == (
+        "Loaded, as of 2026-12-03. Spend is from 2026-12, not this month"
+    )

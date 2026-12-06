@@ -114,6 +114,11 @@ Use SQLAlchemy or similar. UUIDs for ids. Timestamps in UTC.
 - `id`, `ticket_id`, `author_type` (`user` | `staff` | `system`), `author_id` nullable, `body`, `created_at`
 - System rows: RAG draft, “no context”, citations JSON
 
+**account_snapshots**
+
+- `user_id`, `subscription_status`, `billing_status`, `usage_limits_setup_id`, `current_period_end`, `cancel_at_period_end`, `pay_as_you_go_enabled`, `included_credits`, `spent_credits`, `period_key` (UTC `YYYY-MM` of the spend, nullable), `updated_at`
+- Spend is current only when `period_key` is the current month
+
 **rag_runs** (optional but useful)
 
 - `id`, `user_id`, `category`, `query`, `ticket_id` nullable, `langsmith_run_id` nullable, `created_at`
