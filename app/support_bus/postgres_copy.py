@@ -22,6 +22,7 @@ from app.models import (
     TicketStatus,
 )
 from app.support_bus.copilot_progress import copilot_progress
+from app.support_bus.events import new_write_id
 
 logger = logging.getLogger(__name__)
 
@@ -404,39 +405,57 @@ def get_ticket_category(ticket_id: str) -> str | None:
         return None
 
 
-def persist_ticket_message(*, ticket_id: str, message: dict[str, Any]) -> bool:
-    write_id = str(message.get("write_id") or "")
-    try:
-        db = SessionLocal()
-        try:
-            ticket = (
-                db.query(Ticket)
-                .options(selectinload(Ticket.messages))
-                .filter(Ticket.id == uuid.UUID(ticket_id))
-                .one_or_none()
-            )
-            if ticket is None:
-                return False
-            db.add(
-                Message(
-                    id=uuid.UUID(str(message["id"])),
-                    ticket_id=ticket.id,
-                    author_type=AuthorType(message["author_type"]),
-                    author_id=message.get("author_id"),
-                    body=message["body"],
-                )
-            )
-            ticket.write_id = write_id
+class TicketClosedError(Exception):
+    pass
+
+
+def persist_ticket_close(
+    *, ticket_id: uuid.UUID, staff_id: str
+) -> dict[str, Any] | None:
+    with SessionLocal() as db:
+        ticket = db.get(Ticket, ticket_id, with_for_update=True)
+        if ticket is None:
+            return None
+        should_close = ticket.status == TicketStatus.open
+        if should_close:
+            ticket.status = TicketStatus.closed
+            ticket.closed_at = _utc_now()
+            ticket.closed_by = staff_id
+            ticket.write_id = new_write_id()
+        result = {
+            "id": str(ticket.id),
+            "status": ticket.status.value,
+            "closed_at": ticket.closed_at.isoformat() if ticket.closed_at else None,
+            "closed_by": ticket.closed_by,
+        }
+        if should_close:
             db.commit()
-            return True
-        finally:
-            db.close()
-    except OperationalError:
-        logger.warning("Skip ticket message persist: Postgres is not available")
-        return False
-    except Exception:
-        logger.exception("Skip ticket message persist")
-        return False
+        return result
+
+
+def persist_ticket_message(*, ticket_id: uuid.UUID, message: dict[str, Any]) -> bool:
+    with SessionLocal() as db:
+        ticket = db.get(Ticket, ticket_id, with_for_update=True)
+        author_type = AuthorType(message["author_type"])
+        if ticket is None or (
+            author_type == AuthorType.user
+            and message.get("author_id") != ticket.user_id
+        ):
+            return False
+        if ticket.status == TicketStatus.closed:
+            raise TicketClosedError
+        db.add(
+            Message(
+                id=uuid.UUID(str(message["id"])),
+                ticket_id=ticket.id,
+                author_type=author_type,
+                author_id=message.get("author_id"),
+                body=message["body"],
+            )
+        )
+        ticket.write_id = str(message.get("write_id") or "")
+        db.commit()
+        return True
 
 
 def _parse_event_time(value: str) -> datetime | None:

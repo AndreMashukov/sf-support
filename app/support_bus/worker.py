@@ -10,6 +10,7 @@ from app.rag.ticket_graph import run_ticket_copilot
 from app.support_bus.bus import publish_event
 from app.support_bus.events import ask_completed_payload, new_write_id
 from app.support_bus.postgres_copy import (
+    TicketClosedError,
     append_ask_message,
     conversation_from_ask_messages,
     get_rag_run_for_user,
@@ -218,7 +219,7 @@ def _handle_follow_up_ask(event: dict[str, Any]) -> dict[str, Any] | None:
 
 def _append_rag_reply(
     *,
-    ticket_id: str,
+    ticket_id: uuid.UUID,
     user_id: str,
     query: str,
 ) -> None:
@@ -232,7 +233,11 @@ def _append_rag_reply(
         "created_at": _iso(),
         "write_id": write_id,
     }
-    if not persist_ticket_message(ticket_id=ticket_id, message=message):
+    try:
+        saved = persist_ticket_message(ticket_id=ticket_id, message=message)
+    except TicketClosedError:
+        return
+    if not saved:
         logger.warning("Could not append RAG reply to ticket %s", ticket_id)
 
 
@@ -345,10 +350,13 @@ def _run_copilot_once(*, ticket_id: str, user_id: str, query: str) -> None:
 
 def _handle_append_message(event: dict[str, Any]) -> None:
     payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
-    ticket_id = str(payload.get("ticketId") or "")
     body = str(payload.get("body") or "").strip()
     user_id = str(event.get("user_id") or "")
-    if not ticket_id or not body:
+    if not body or not user_id:
+        return
+    try:
+        ticket_id = uuid.UUID(str(payload.get("ticketId") or ""))
+    except ValueError:
         return
     write_id = new_write_id()
     message = {
@@ -359,8 +367,13 @@ def _handle_append_message(event: dict[str, Any]) -> None:
         "created_at": _iso(),
         "write_id": write_id,
     }
-    if not persist_ticket_message(ticket_id=ticket_id, message=message):
-        logger.warning("AppendMessage for unknown ticket %s", ticket_id)
+    try:
+        saved = persist_ticket_message(ticket_id=ticket_id, message=message)
+    except TicketClosedError:
+        logger.info("AppendMessage rejected: ticket closed %s", ticket_id)
         return
-    if get_ticket_category(ticket_id) == "how_it_works":
+    if not saved:
+        logger.warning("AppendMessage for unknown or inaccessible ticket %s", ticket_id)
+        return
+    if get_ticket_category(str(ticket_id)) == "how_it_works":
         _append_rag_reply(ticket_id=ticket_id, user_id=user_id, query=body)

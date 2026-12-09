@@ -12,8 +12,10 @@ from app.rag.graph import run_how_it_works
 from app.rag.index import reindex_article
 from app.support_bus.events import new_write_id
 from app.support_bus.postgres_copy import (
+    TicketClosedError,
     get_ticket_for_staff,
     list_staff_tickets,
+    persist_ticket_close,
     persist_ticket_message,
 )
 
@@ -77,16 +79,19 @@ def get_ticket(ticket_id: UUID, _principal: StaffDep) -> dict:
 @router.post("/tickets/{ticket_id}/messages")
 def post_message(ticket_id: UUID, body: MessageBody, principal: StaffDep) -> dict:
     message_id = str(uuid4())
-    saved = persist_ticket_message(
-        ticket_id=str(ticket_id),
-        message={
-            "id": message_id,
-            "author_type": "staff",
-            "author_id": principal.user_id,
-            "body": body.body,
-            "write_id": new_write_id(),
-        },
-    )
+    try:
+        saved = persist_ticket_message(
+            ticket_id=ticket_id,
+            message={
+                "id": message_id,
+                "author_type": "staff",
+                "author_id": principal.user_id,
+                "body": body.body,
+                "write_id": new_write_id(),
+            },
+        )
+    except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail="Ticket is closed") from exc
     if not saved:
         raise HTTPException(status_code=404, detail="Ticket not found")
     return {"id": message_id, "ticket_id": str(ticket_id)}
@@ -94,7 +99,10 @@ def post_message(ticket_id: UUID, body: MessageBody, principal: StaffDep) -> dic
 
 @router.post("/tickets/{ticket_id}/close")
 def close_ticket(ticket_id: UUID, principal: StaffDep) -> dict:
-    return {"id": str(ticket_id), "closed_by": principal.user_id}
+    ticket = persist_ticket_close(ticket_id=ticket_id, staff_id=principal.user_id)
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return ticket
 
 
 @router.get("/articles")

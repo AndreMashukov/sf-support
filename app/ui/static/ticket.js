@@ -3,11 +3,14 @@
   const ticketId = JSON.parse(document.getElementById("ticket-id").textContent);
   const reply = document.getElementById("reply-body");
   const send = document.getElementById("send-reply");
+  const form = document.getElementById("reply-form");
+  const closeButton = document.getElementById("close-ticket");
   const postStatus = document.getElementById("post-status");
   const error = document.getElementById("ticket-error");
   const workspace = document.getElementById("ticket-workspace");
   let ticket = null;
   let posting = false;
+  let closing = false;
   let replyVersion = 0;
   let requestId = 0;
   const setText = (id, value) => {
@@ -17,7 +20,8 @@
   function updateComposer() {
     reply.style.height = "auto";
     reply.style.height = `${Math.min(240, Math.max(54, reply.scrollHeight))}px`;
-    send.disabled = posting || !reply.value.trim();
+    send.disabled = posting || closing || !reply.value.trim();
+    closeButton.disabled = posting || closing;
   }
   reply.addEventListener("input", () => {
     replyVersion += 1;
@@ -161,9 +165,10 @@
     }
   }
   function render() {
+    const isClosed = ticket.status === "closed";
     document.title = `${ticket.title || "Conversation"} · StudyForge Support`;
     setText("ticket-title", ticket.title || "Conversation");
-    setText("ticket-status", ticket.status === "closed" ? "Closed" : "Open");
+    setText("ticket-status", isClosed ? "Closed" : "Open");
     document.getElementById("ticket-status").dataset.state = ticket.status;
     setText("ticket-category", ui.category(ticket.category));
     setText("ticket-person", ticket.user_email || "StudyForge user");
@@ -176,7 +181,7 @@
       "detail-created",
       ticket.created_at ? ui.date(ticket.created_at) : "Not recorded",
     );
-    setText("detail-status", ticket.status === "closed" ? "Closed" : "Open");
+    setText("detail-status", isClosed ? "Closed" : "Open");
     setText("composer-recipient", `Reply to ${ticket.user_email || "user"}`);
     const source = document.getElementById("ticket-source");
     source.hidden = true;
@@ -198,8 +203,11 @@
     showArticles(context.article_titles);
     showGraph(ticket.progress || {});
     const draft = document.getElementById("draft");
-    draft.hidden = !ticket.suggested_reply;
+    draft.hidden = isClosed || !ticket.suggested_reply;
     setText("draft-copy", ticket.suggested_reply || "");
+    closeButton.hidden = isClosed;
+    form.hidden = isClosed;
+    document.getElementById("reply-hint").hidden = isClosed;
     workspace.hidden = false;
     updateComposer();
   }
@@ -283,6 +291,8 @@
     requestId += 1;
     ticket = null;
     posting = false;
+    closing = false;
+    closeButton.hidden = true;
     reply.value = "";
     replyVersion += 1;
     workspace.hidden = true;
@@ -315,7 +325,40 @@
     document.title = "Conversation · StudyForge Support";
     updateComposer();
   });
-  const form = document.getElementById("reply-form");
+  closeButton.addEventListener("click", async () => {
+    if (!ticket || ticket.status === "closed" || posting || closing) return;
+    if (
+      reply.value.trim() &&
+      !window.confirm("Close this ticket with an unsent reply?")
+    )
+      return;
+    const session = ui.sessionVersion;
+    closing = true;
+    postStatus.textContent = "Closing ticket…";
+    postStatus.dataset.error = "false";
+    updateComposer();
+    try {
+      const result = await ui.request(
+        "/api/tickets/" + encodeURIComponent(ticketId) + "/close",
+        { method: "POST" },
+      );
+      if (session !== ui.sessionVersion) return;
+      ticket = { ...ticket, ...result };
+      render();
+      postStatus.textContent = "Ticket closed.";
+      await load();
+    } catch (err) {
+      if (err.name === "AbortError" || session !== ui.sessionVersion) return;
+      postStatus.textContent =
+        err instanceof Error ? err.message : "Could not close the ticket.";
+      postStatus.dataset.error = "true";
+    } finally {
+      if (session === ui.sessionVersion) {
+        closing = false;
+        updateComposer();
+      }
+    }
+  });
   reply.addEventListener("keydown", (event) => {
     if (
       (event.metaKey || event.ctrlKey) &&
@@ -329,7 +372,7 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const body = reply.value.trim();
-    if (!body || posting) return;
+    if (!body || !ticket || ticket.status === "closed" || posting || closing) return;
     const version = replyVersion;
     const session = ui.sessionVersion;
     posting = true;
@@ -369,6 +412,7 @@
           ? err.message
           : "Reply could not be sent. Your draft is still here.";
       postStatus.dataset.error = "true";
+      await load();
     } finally {
       if (session === ui.sessionVersion) {
         posting = false;
