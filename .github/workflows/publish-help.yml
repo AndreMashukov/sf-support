@@ -1,0 +1,117 @@
+name: Publish SFS Help
+
+on:
+  pull_request:
+    paths: &help_paths
+      - 'seed/**'
+      - 'app/ingest.py'
+      - 'app/publish_help.py'
+      - 'app/rag/chunking.py'
+      - 'app/rag/embeddings.py'
+      - 'app/rag/index.py'
+      - 'app/db.py'
+      - 'app/models.py'
+      - 'app/settings.py'
+      - 'tests/test_help_publication.py'
+      - 'Dockerfile'
+      - 'pyproject.toml'
+      - '.github/workflows/publish-help.yml'
+  push:
+    branches: [main]
+    paths: *help_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sfs-help-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.revision.outputs.commit }}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: help-tests
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A delayed production run must validate current main, even if a newer
+          # merge did not itself change a publication input.
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
+          persist-credentials: false
+      - id: revision
+        run: printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install '.[dev]'
+      - run: python -m app.publish_help --validate
+      - run: python -m pytest tests/test_ingest.py tests/test_help_publication.py tests/test_ticket_copilot.py tests/test_copilot_eval.py
+        env:
+          HELP_TEST_DATABASE_URL: postgresql+psycopg://postgres:help-tests@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT: study-forge-202604
+      REGION: asia-east1
+      JOB: sfs-publish-help
+      COMMIT: ${{ needs.validate.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          project_id: ${{ env.PROJECT }}
+          workload_identity_provider: ${{ vars.SFS_HELP_WIF_PROVIDER }}
+          service_account: ${{ vars.SFS_HELP_PUBLISHER_SA }}
+          token_format: access_token
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push the reviewed revision
+        id: image
+        env:
+          REGISTRY_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          registry="${REGION}-docker.pkg.dev"
+          image="${registry}/${PROJECT}/sfs-help/publisher"
+          metadata="${RUNNER_TEMP}/sfs-help-image.json"
+          printf '%s\n' "$REGISTRY_TOKEN" | docker login -u oauth2accesstoken --password-stdin "$registry"
+          git archive "$COMMIT" Dockerfile pyproject.toml README.md app seed |
+            docker buildx build --platform linux/amd64 --push --metadata-file "$metadata" \
+              --build-arg "HELP_SOURCE_SHA=${COMMIT}" --tag "${image}:${COMMIT}" -
+          digest=$(jq -er '.["containerimage.digest"]' "$metadata")
+          printf 'image=%s@%s\n' "$image" "$digest" >> "$GITHUB_OUTPUT"
+      - name: Publish and verify the Help index
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          CLOUDSDK_AUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          gcloud run jobs update "$JOB" --image "$IMAGE" --region "$REGION" --project "$PROJECT" --quiet
+          gcloud run jobs execute "$JOB" --wait --region "$REGION" --project "$PROJECT" --quiet
+          printf 'Published and verified SFS Help from `%s`.\n' "$COMMIT" >> "$GITHUB_STEP_SUMMARY"

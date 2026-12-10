@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 SEED_DIR = Path(__file__).resolve().parent.parent / "seed"
 # User-facing Help only. Agent policy lives in study-forge/docs, not in seed/.
-SEED_HELP_FILES = ("user-help.md", "faq.md")
+SEED_HELP_FILES = ("user-help.md", "faq.md", "support-tickets.md")
 
 
 def seed_help_paths(seed_dir: Path = SEED_DIR) -> list[Path]:
@@ -39,11 +39,7 @@ def ingest_seed(db: Session, seed_dir: Path = SEED_DIR) -> int:
     indexed = 0
     for path in seed_help_paths(seed_dir):
         body = path.read_text(encoding="utf-8")
-        seed_path = f"seed/{path.name}"
-        title = title_from_markdown(path, body)
-        article = db.scalars(
-            select(Article).where(Article.seed_path == seed_path)
-        ).first()
+        article = find_seed_article(db, path)
         body_unchanged = article is not None and article.body_markdown == body
         if (
             article is not None
@@ -52,27 +48,34 @@ def ingest_seed(db: Session, seed_dir: Path = SEED_DIR) -> int:
             and article_has_embeddings(db, article.id)
         ):
             continue
-        if article is None:
-            article = Article(
-                title=title,
-                body_markdown=body,
-                status=ArticleStatus.published,
-                source=ArticleSource.seed,
-                seed_path=seed_path,
-                updated_by="seed",
-            )
-            db.add(article)
-            db.flush()
-        else:
-            article.title = title
-            article.body_markdown = body
-            article.status = ArticleStatus.published
-            article.source = ArticleSource.seed
-            article.updated_by = "seed"
+        article = set_seed_article(db, path, body, article)
         reindex_article(db, article)
         indexed += 1
     db.commit()
     return indexed
+
+
+def find_seed_article(db: Session, path: Path) -> Article | None:
+    return db.scalars(
+        select(Article).where(Article.seed_path == f"seed/{path.name}")
+    ).first()
+
+
+def set_seed_article(
+    db: Session, path: Path, body: str, article: Article | None
+) -> Article:
+    new_article = article is None
+    if article is None:
+        article = Article(seed_path=f"seed/{path.name}")
+    article.title = title_from_markdown(path, body)
+    article.body_markdown = body
+    article.status = ArticleStatus.published
+    article.source = ArticleSource.seed
+    article.updated_by = "seed"
+    if new_article:
+        db.add(article)
+        db.flush()
+    return article
 
 
 def run_seed_ingest() -> int:

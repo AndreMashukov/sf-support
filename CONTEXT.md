@@ -45,7 +45,7 @@ _Avoid_: auto-reply, resolution, RAG answer to the user
 ## Knowledge
 
 **Help article**:
-Published markdown used for hybrid search. Seeded from curated files or written by staff. Distinct from a user's StudyForge **Document**.
+Published guidance that learners can read and that staff can use when answering tickets. The curated collection is owned by StudyForge Support.
 _Avoid_: knowledge base (alone), RAG doc, platform agent knowledge (that term belongs to StudyForge)
 
 **Support command**:
@@ -91,4 +91,5 @@ _Avoid_: agent (when meaning a human), admin (when meaning this app's staff UI)
 - A **Suggested reply** becomes a thread message only after **Staff** post it
 - A published **Help article** has many **Help chunks**
 - How-it-works RAG reads **Help chunks** only, never raw **Ticket** text
+- A **Suggested reply** uses **Help articles** for product facts
 - The ticket copilot grades **Help chunks** only. The **Account snapshot** is not retrieval context

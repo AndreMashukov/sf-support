@@ -34,9 +34,9 @@ ruff format --check app
 
 ## Seed
 
-`seed/user-help.md` is end-user How it works content. `seed/faq.md` is Support meta FAQ. Workspace agent policy is kept in `docs/reference/` (not ingested).
+`seed/user-help.md` covers how to use StudyForge. `seed/faq.md` covers common support questions. `seed/support-tickets.md` covers staff replies and ticket history. The ingest allowlist lives in `app/ingest.py`. Workspace agent policy in `docs/reference/` is developer reference material.
 
-Ingest loads only those seed Help files as published articles (`source: seed`), chunks at 800/120 characters, embeds with OpenRouter e5, and writes `tsvector` from title plus chunk text. Reindex of one article is delete-then-insert in the same transaction.
+Help ingest loads the allowlisted files as published articles (`source: seed`), chunks at 800/120 characters, embeds with OpenRouter e5, and writes `tsvector` from title plus chunk text. Both How it works and the ticket copilot retrieve from this index.
 
 ```bash
 # Compose API runs this on startup when OPENROUTER_API_KEY is set
@@ -49,6 +49,20 @@ python -m app.ingest
 Staff can reindex one article with `POST /api/articles/{id}/reindex`. User tickets are filed on StudyForge `/support`. Commands arrive as Pub/Sub `command.submitted` on `/pubsub/push`. Ticket CDC is Datastream to `/__eventarc/publish`. Local ticket poll: `LOCAL_CDC_SHORTCUT=true`. sf-support does not read Firestore.
 
 If you already had a local volume from before Help-chunk columns existed: `docker compose down -v` then bring the stack up again.
+
+## Publish Help
+
+Edit or add public-facing Help Markdown in `seed/` and update `SEED_HELP_FILES`
+when adding or retiring an article. Open a pull request in `sf-support`.
+**Publish SFS Help** validates the source and runs a Postgres test. On `main`, it
+builds the validated Git revision, executes the publisher job, and waits for the
+index to be verified. The job logs the Git SHA, chunk counts and retired paths.
+The serving application reads the new index as soon as the transaction commits.
+
+Removing an entry from the allowlist retires that article and removes its search
+chunks. To restore an earlier revision, revert the content change on `main`. A
+failed publish rolls back the transaction. Run **Publish SFS Help** manually from
+`main` to retry the current revision. See the [publisher setup](infra/envs/help-publication/README.md).
 
 ## Auth
 

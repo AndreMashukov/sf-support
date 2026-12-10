@@ -1,5 +1,8 @@
 FROM python:3.12-slim
 
+ARG HELP_SOURCE_SHA
+ENV HELP_SOURCE_SHA=$HELP_SOURCE_SHA
+
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY app ./app
