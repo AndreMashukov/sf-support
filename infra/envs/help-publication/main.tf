@@ -21,6 +21,12 @@ variable "bootstrap_image" {
   }
 }
 
+variable "service_runtime_account" {
+  type        = string
+  default     = "853327102927-compute@developer.gserviceaccount.com"
+  description = "The serving SFS service's existing Cloud Run runtime identity."
+}
+
 provider "google" {
   project = local.project
   region  = local.region
@@ -111,7 +117,7 @@ resource "google_cloud_run_v2_job" "publisher" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].template[0].containers[0].image]
+    ignore_changes = [client, client_version, template[0].template[0].containers[0].image]
   }
 
   depends_on = [google_project_iam_member.cloud_sql, google_secret_manager_secret_iam_member.runtime_secrets]
@@ -168,6 +174,19 @@ resource "google_cloud_run_v2_job_iam_member" "github_job" {
 
 resource "google_service_account_iam_member" "github_act_as" {
   service_account_id = google_service_account.runtime.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = google_service_account.github.member
+}
+
+resource "google_cloud_run_v2_service_iam_member" "github_service" {
+  location = local.region
+  name     = "study-forge-support"
+  role     = "roles/run.developer"
+  member   = google_service_account.github.member
+}
+
+resource "google_service_account_iam_member" "github_service_act_as" {
+  service_account_id = "projects/${local.project}/serviceAccounts/${var.service_runtime_account}"
   role               = "roles/iam.serviceAccountUser"
   member             = google_service_account.github.member
 }

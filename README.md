@@ -50,19 +50,21 @@ Staff can reindex one article with `POST /api/articles/{id}/reindex`. User ticke
 
 If you already had a local volume from before Help-chunk columns existed: `docker compose down -v` then bring the stack up again.
 
-## Publish Help
+## Release app and Help
 
 Edit or add public-facing Help Markdown in `seed/` and update `SEED_HELP_FILES`
 when adding or retiring an article. Open a pull request in `sf-support`.
-**Publish SFS Help** validates the source and runs a Postgres test. On `main`, it
-builds the validated Git revision, executes the publisher job, and waits for the
-index to be verified. The job logs the Git SHA, chunk counts and retired paths.
-The serving application reads the new index as soon as the transaction commits.
+**SFS Release** runs the tests and shows a release plan in the workflow summary.
+On `main`, it builds one immutable image when the plan calls for a service
+deployment or Help publication. The planner compares against the last successful
+release. A content-only change updates the index without shifting service traffic.
+The serving application reads the new index as soon as the publication commits.
 
 Removing an entry from the allowlist retires that article and removes its search
 chunks. To restore an earlier revision, revert the content change on `main`. A
-failed publish rolls back the transaction. Run **Publish SFS Help** manually from
-`main` to retry the current revision. See the [publisher setup](infra/envs/help-publication/README.md).
+failed publish rolls back the transaction. Run **SFS Release** manually from
+`main` to retry. Select `deploy_all` to rebuild the service and republish Help
+even when the diff is empty. See the [release runbook](infra/envs/help-publication/README.md).
 
 ## Auth
 

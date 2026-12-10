@@ -1,14 +1,15 @@
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from app.api.routes import router as api_router
-from app.db import ensure_schema
+from app.db import SessionLocal, ensure_schema
 from app.ingest import run_seed_ingest
 from app.settings import settings
 from app.support_bus.cdc import router as cdc_router
@@ -69,6 +70,17 @@ def startup() -> None:
 
 @app.get("/health")
 def health() -> dict:
+    return {"ok": True}
+
+
+@app.get("/ready", include_in_schema=False)
+def ready() -> dict:
+    try:
+        with SessionLocal() as session:
+            session.execute(text("SELECT id FROM tickets LIMIT 1"))
+            session.execute(text("SELECT id FROM chunks LIMIT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Service is not ready") from exc
     return {"ok": True}
 
 
