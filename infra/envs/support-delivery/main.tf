@@ -174,6 +174,13 @@ resource "google_pubsub_subscription_iam_member" "dead_letter_consumer" {
   member       = local.pubsub_agent
 }
 
+resource "google_pubsub_subscription_iam_member" "release_audience_reader" {
+  project      = var.project_id
+  subscription = google_pubsub_subscription.push["snapshots"].name
+  role         = "roles/pubsub.viewer"
+  member       = "serviceAccount:sfs-help-publisher@${var.project_id}.iam.gserviceaccount.com"
+}
+
 output "subscriptions" {
   value = { for key, subscription in google_pubsub_subscription.push : key => subscription.id }
 }

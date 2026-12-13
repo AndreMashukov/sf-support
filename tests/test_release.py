@@ -40,6 +40,9 @@ def test_prepare_verifies_a_candidate_without_changing_traffic(monkeypatch, tmp_
     cloud_calls = []
     smoked = []
     monkeypatch.setattr(service, "service_status", lambda: next(reports))
+    monkeypatch.setattr(
+        service, "snapshot_push_audience", lambda: "https://live/pubsub/push"
+    )
     monkeypatch.setattr(service, "gcloud", lambda *args: cloud_calls.append(args))
     monkeypatch.setattr(service, "smoke", smoked.append)
 
@@ -53,7 +56,49 @@ def test_prepare_verifies_a_candidate_without_changing_traffic(monkeypatch, tmp_
     assert len(cloud_calls) == 1
     assert cloud_calls[0][:2] == ("deploy", service.SERVICE)
     assert "--no-traffic" in cloud_calls[0]
+    assert "SUPPORT_PUSH_AUDIENCE=https://live/pubsub/push" in cloud_calls[0]
     assert smoked == ["https://preview"]
+
+
+@pytest.mark.parametrize("audience", ["", "explicit-audience"])
+def test_release_resolves_terraform_managed_push_audience(monkeypatch, audience):
+    project = "fixture-project"
+    monkeypatch.setenv("PROJECT", project)
+    push_identity = f"sfs-bus-push@{project}.iam.gserviceaccount.com"
+
+    def describe(args, *, text):
+        assert args[:5] == [
+            "gcloud",
+            "pubsub",
+            "subscriptions",
+            "describe",
+            service.SNAPSHOT_SUBSCRIPTION,
+        ]
+        return json.dumps(
+            {
+                "pushConfig": {
+                    "pushEndpoint": "https://live/pubsub/push",
+                    "oidcToken": {
+                        "audience": audience,
+                        "serviceAccountEmail": push_identity,
+                    },
+                },
+            }
+        )
+
+    monkeypatch.setattr(service.subprocess, "check_output", describe)
+    assert service.snapshot_push_audience() == (audience or "https://live/pubsub/push")
+
+
+def test_missing_push_auth_aborts_before_creating_candidate(monkeypatch, tmp_path):
+    monkeypatch.setenv("PROJECT", "fixture-project")
+    monkeypatch.setattr(
+        service.subprocess, "check_output", lambda *args, **kwargs: "{}"
+    )
+    state = tmp_path / "traffic.json"
+    with pytest.raises(RuntimeError, match="authenticated push endpoint"):
+        service.prepare(state, "app@sha256:abc", "candidate")
+    assert not state.exists()
 
 
 def test_failed_production_check_restores_previous_traffic(monkeypatch, tmp_path):

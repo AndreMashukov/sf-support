@@ -18,7 +18,12 @@ logger = logging.getLogger(__name__)
 
 SEED_DIR = Path(__file__).resolve().parent.parent / "seed"
 # User-facing Help only. Agent policy lives in study-forge/docs, not in seed/.
-SEED_HELP_FILES = ("user-help.md", "faq.md", "support-tickets.md")
+SEED_HELP_FILES = (
+    "user-help.md",
+    "faq.md",
+    "support-tickets.md",
+    "plan-changes-and-pay-as-you-go.md",
+)
 
 
 def seed_help_paths(seed_dir: Path = SEED_DIR) -> list[Path]:

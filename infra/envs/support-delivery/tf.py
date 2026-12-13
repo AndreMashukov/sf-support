@@ -18,6 +18,7 @@ ALLOWED_ADDRESSES = {
     'google_pubsub_subscription.push["snapshots"]',
     'google_pubsub_subscription_iam_member.dead_letter_consumer["commands"]',
     'google_pubsub_subscription_iam_member.dead_letter_consumer["snapshots"]',
+    "google_pubsub_subscription_iam_member.release_audience_reader",
     "google_monitoring_notification_channel.email",
     'google_monitoring_alert_policy.metrics["dlq"]',
     'google_monitoring_alert_policy.metrics["stalled"]',

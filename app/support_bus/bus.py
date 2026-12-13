@@ -24,8 +24,7 @@ def memory_messages() -> list[dict[str, Any]]:
 
 def publish_event(payload: dict[str, Any]) -> str | None:
     """Return message id, or None if publish failed."""
-    backend = (settings.support_events_backend or "memory").strip().lower()
-    if backend != "pubsub":
+    if not settings.uses_pubsub:
         message_id = str(uuid.uuid4())
         _memory.append({"message_id": message_id, "payload": dict(payload)})
         logger.info("bus.memory %s %s", payload.get("event_type"), message_id)
@@ -33,7 +32,7 @@ def publish_event(payload: dict[str, Any]) -> str | None:
     try:
         from google.cloud import pubsub_v1
 
-        project = settings.gcp_project_id or settings.firebase_project_id
+        project = settings.pubsub_project_id
         topic = settings.support_events_topic
         if topic.startswith("projects/"):
             topic_path = topic

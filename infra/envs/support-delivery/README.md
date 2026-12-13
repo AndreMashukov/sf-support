@@ -63,6 +63,14 @@ python3 infra/envs/support-delivery/tf.py apply -input=false /tmp/support-delive
 The second plan should only add push configuration to `support-events-push`.
 Record creation and enablement timestamps separately for the outage inventory.
 
+## Cloud Run release handoff
+
+Apply the delivery stack's `release_audience_reader` grant before releasing an SFS
+revision that validates push tokens. The release identity reads the snapshot
+subscription and sets `SUPPORT_PUSH_AUDIENCE` on the no-traffic candidate. Both
+push subscriptions use the same Terraform `push_endpoint`, which is also the
+default OIDC audience.
+
 ## Verification
 
 1. From the owner's signed-in StudyForge account, create a bug ticket labelled

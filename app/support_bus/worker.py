@@ -5,6 +5,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from app.rag.billing_reply import prepare_billing_reply
 from app.rag.graph import run_how_it_works
 from app.rag.ticket_graph import run_ticket_copilot
 from app.support_bus.bus import publish_event
@@ -312,14 +313,28 @@ def _handle_create_ticket(event: dict[str, Any]) -> None:
             ticket_id=str(ticket_id),
             user_id=user_id,
             query=query,
+            category=category,
+            billing_evidence=event.get("billing_evidence"),
         )
 
 
-def _run_copilot_once(*, ticket_id: str, user_id: str, query: str) -> None:
+def _run_copilot_once(
+    *, ticket_id: str, user_id: str, query: str, category: str, billing_evidence: object
+) -> None:
     if ticket_copilot_already_ran(ticket_id):
         return
     try:
-        result = run_ticket_copilot(query=query, user_id=user_id, ticket_id=ticket_id)
+        if category == "billing":
+            result = prepare_billing_reply(
+                query=query,
+                user_id=user_id,
+                ticket_id=ticket_id,
+                billing_evidence=billing_evidence,
+            )
+        else:
+            result = run_ticket_copilot(
+                query=query, user_id=user_id, ticket_id=ticket_id
+            )
     except Exception:
         logger.exception("Ticket copilot failed for %s", ticket_id)
         save_ticket_copilot(

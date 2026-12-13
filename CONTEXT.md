@@ -31,15 +31,19 @@ Messages on one **Ticket** from user, staff, or system (RAG draft). In-app only 
 _Avoid_: email thread, chat
 
 **Account snapshot**:
-One Postgres row per Firebase UID. A StudyForge Firestore trigger publishes `account.snapshot.updated` when billing fields or monthly spent credits change. Plan status plus included and spent credits. No Stripe ids and no prices. Each snapshot records the UTC month (`period_key`) its spent credits belong to. Spend from an earlier or unknown month is never shown as current. The ticket graph reads this row and does not call StudyForge.
+The latest known subscription status, included allowance, and included credits used for a StudyForge user. Each snapshot identifies the UTC month its spent credits belong to.
 _Avoid_: billing record, Stripe customer, live account lookup
 
+**Billing evidence**:
+StudyForge's record of the confirmed plan upgrade, included and pay-as-you-go usage, and overage collection status when a **Billing ticket** was filed. It covers the current and preceding UTC usage months and is visible to **Staff**.
+_Avoid_: Stripe receipt, live account status
+
 **Staff context**:
-Postgres fields on a bug or billing **Ticket**: the **Account snapshot** (or a missing flag), retrieved Help snippets, and article titles. Not a thread message. Omitted from the lean ticket the user reads.
+The evidence attached to a bug or billing **Ticket** for staff review, including available **Account snapshot** or **Billing evidence**, Help references, and facts staff need to check.
 _Avoid_: internal note shown to the user, system message
 
 **Suggested reply**:
-A cited draft for **Staff**, stored on the bug or billing **Ticket**. Written only when Help chunks are enough. Staff edit it and post it as a staff message. Until that post, the user does not see it.
+A draft for **Staff** to review and send as a staff message. Billing drafts cite Help for policy and use **Billing evidence** for the user's account facts. The draft is visible to **Staff** until they post it.
 _Avoid_: auto-reply, resolution, RAG answer to the user
 
 ## Knowledge
@@ -88,6 +92,7 @@ _Avoid_: agent (when meaning a human), admin (when meaning this app's staff UI)
 - A **Support user** has at most one **Account snapshot**
 - A **Ticket** has one category and many thread messages
 - A bug or billing **Ticket** has **Staff context** and an optional **Suggested reply**
+- A **Billing ticket** can have **Billing evidence** captured at filing
 - A **Suggested reply** becomes a thread message only after **Staff** post it
 - A published **Help article** has many **Help chunks**
 - How-it-works RAG reads **Help chunks** only, never raw **Ticket** text

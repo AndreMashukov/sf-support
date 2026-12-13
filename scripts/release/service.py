@@ -10,6 +10,7 @@ from urllib.request import urlopen
 
 SERVICE = "study-forge-support"
 TAG = "sfs-release"
+SNAPSHOT_SUBSCRIPTION = "support-events-account-snapshot-push"
 
 
 def gcloud(*args: str) -> str:
@@ -32,6 +33,35 @@ def service_status() -> dict:
     return json.loads(gcloud("services", "describe", SERVICE, "--format=json"))[
         "status"
     ]
+
+
+def snapshot_push_audience() -> str:
+    project = os.environ["PROJECT"]
+    subscription = json.loads(
+        subprocess.check_output(
+            [
+                "gcloud",
+                "pubsub",
+                "subscriptions",
+                "describe",
+                SNAPSHOT_SUBSCRIPTION,
+                "--project",
+                project,
+                "--format=json",
+            ],
+            text=True,
+        )
+    )
+    push = subscription.get("pushConfig") or {}
+    endpoint = (push.get("pushEndpoint") or "").strip()
+    oidc = push.get("oidcToken") or {}
+    audience = (oidc.get("audience") or endpoint).strip()
+    push_identity = f"sfs-bus-push@{project}.iam.gserviceaccount.com"
+    if not endpoint or not audience or oidc.get("serviceAccountEmail") != push_identity:
+        raise RuntimeError(
+            "The snapshot subscription needs an authenticated push endpoint"
+        )
+    return audience
 
 
 def allocations(status: dict) -> dict[str, int]:
@@ -72,6 +102,7 @@ def smoke(url: str) -> None:
 
 
 def prepare(state_path: Path, image: str, suffix: str) -> None:
+    audience = snapshot_push_audience()
     previous = allocations(service_status())
     revision = f"{SERVICE}-{suffix}"
     state_path.write_text(json.dumps({"previous": previous, "revision": revision}))
@@ -85,6 +116,8 @@ def prepare(state_path: Path, image: str, suffix: str) -> None:
         "--no-traffic",
         "--tag",
         TAG,
+        "--update-env-vars",
+        f"SUPPORT_PUSH_AUDIENCE={audience}",
     )
     status = service_status()
     if allocations(status) != previous:

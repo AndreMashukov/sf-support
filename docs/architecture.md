@@ -70,6 +70,8 @@ flowchart LR
 
 The support app does **not** call StudyForge Firebase Functions for tickets. Users do not `fetch` sfs. StudyForge `supportCommandCdc` publishes `command.submitted` with the full command body. sfs `/pubsub/push` runs that body and persists Postgres. It does not read or write Firestore. Ticket changes reach the bus through Datastream CDC (prod) or a local `write_id` poller. sfs `/__eventarc/publish` publishes `ticket.updated` from Postgres only. StudyForge functions write lean Firestore.
 
+In Pub/Sub mode, SFS verifies the Google-signed push token against the configured audience and the project's `sfs-bus-push` service identity before reading an event. The release reads the OIDC audience from the Terraform-managed snapshot subscription. The subscription uses its push endpoint as the audience by default. SFS requires `SUPPORT_PUSH_AUDIENCE` and either `GCP_PROJECT_ID` or `FIREBASE_PROJECT_ID` at startup. The in-memory backend supports loopback integration tests.
+
 ## User flows
 
 ### How it works
@@ -84,7 +86,8 @@ The support app does **not** call StudyForge Firebase Functions for tickets. Use
 
 1. Sign in. Pick **Bug** or **Billing**. Type the report. Optional URL.
 2. Create **open** ticket immediately.
-3. Optionally run hybrid search in the background and store `staff_context` (snippets + article titles) for the staff view. Do not show a generated “resolution” as if the ticket is done.
+3. Bug tickets use the existing Help retrieval path. For billing tickets, StudyForge can attach versioned billing evidence to the server-produced `command.submitted` event. SFS stores it in the ticket's staff context. It records the effective upgrade, usage totals, and collection status as of filing for the current and preceding UTC usage months.
+4. For upgrade and overage questions, SFS drafts from the published **Plan changes and pay-as-you-go** Help article and renders the verified account facts locally. Staff see which facts need verification if evidence is incomplete. Staff edit and post the reply through the existing workflow. Raw billing ticket text and account amounts stay out of retrieval and model prompts.
 
 ### Staff
 

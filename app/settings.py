@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     support_events_topic: str = "support-events"
     # memory (tests/CLI) or pubsub (Cloud Run)
     support_events_backend: str = "memory"
+    support_push_audience: str = ""
     # Datastream CDC files; Eventarc passes bucket/name to /__eventarc/publish.
     support_cdc_gcs_bucket: str = ""
     gcp_project_id: str = ""
@@ -29,6 +30,14 @@ class Settings(BaseSettings):
     together_chat_model: str = "zai-org/GLM-5.2"
     langsmith_project: str = "sf-support"
     studyforge_web_url: str = ""
+
+    @property
+    def uses_pubsub(self) -> bool:
+        return self.support_events_backend.strip().lower() == "pubsub"
+
+    @property
+    def pubsub_project_id(self) -> str:
+        return self.gcp_project_id.strip() or self.firebase_project_id.strip()
 
 
 settings = Settings()

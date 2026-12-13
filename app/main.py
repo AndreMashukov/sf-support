@@ -14,6 +14,7 @@ from app.ingest import run_seed_ingest
 from app.settings import settings
 from app.support_bus.cdc import router as cdc_router
 from app.support_bus.consumer import router as consumer_router
+from app.support_bus.consumer import validate_push_configuration
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ def page_context(*, require_staff: bool) -> dict:
 
 @app.on_event("startup")
 def startup() -> None:
+    validate_push_configuration()
     try:
         ensure_schema()
     except OperationalError:

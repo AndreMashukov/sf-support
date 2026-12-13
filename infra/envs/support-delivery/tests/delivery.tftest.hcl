@@ -64,4 +64,8 @@ run "enable_commands" {
     condition     = google_pubsub_subscription.push["commands"].push_config[0].push_endpoint == var.push_endpoint && google_pubsub_subscription.push["snapshots"].push_config[0].push_endpoint == var.push_endpoint
     error_message = "Both routes must use the verified Cloud Run endpoint."
   }
+  assert {
+    condition     = google_pubsub_subscription_iam_member.release_audience_reader.subscription == google_pubsub_subscription.push["snapshots"].name && google_pubsub_subscription_iam_member.release_audience_reader.role == "roles/pubsub.viewer"
+    error_message = "The release identity needs read-only access to the snapshot push configuration."
+  }
 }

@@ -101,7 +101,7 @@ def test_create_bug_ticket_runs_copilot_once(monkeypatch) -> None:
             "command_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
             "user_id": "u1",
             "user_email": "u@x.y",
-            "payload": {"category": "billing", "query": "credits"},
+            "payload": {"category": "bug", "query": "Quiz failed"},
         }
     )
     assert calls == ["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"]

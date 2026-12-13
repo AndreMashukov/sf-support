@@ -114,6 +114,45 @@
       list.append(row);
     }
   }
+  function showBillingEvidence(context) {
+    const panel = document.getElementById("billing-evidence");
+    const periods = document.getElementById("billing-periods");
+    const review = document.getElementById("billing-review");
+    const evidence = context.billing_evidence;
+    const checks = context.billing_review || [];
+    panel.hidden = !evidence && !checks.length;
+    periods.replaceChildren();
+    review.replaceChildren();
+    setText(
+      "billing-asof",
+      evidence?.status === "available"
+        ? `At ticket creation · ${ui.date(evidence.as_of, true)}`
+        : "Billing evidence was unavailable at ticket creation.",
+    );
+    const money = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+    });
+    const statuses = {
+      none: "No charge recorded",
+      outstanding: "Outstanding",
+      in_progress: "Collection in progress",
+      collected: "Collected",
+    };
+    for (const period of evidence?.periods || []) {
+      const row = ui.element("div", "fact-row");
+      row.append(
+        ui.element("dt", "", period.period_key),
+        ui.element(
+          "dd",
+          "",
+          `${period.overage_credits.toLocaleString()} pay-as-you-go credits · ${money.format(period.accrued_cents / 100)} accrued · ${money.format(period.collected_cents / 100)} collected · ${statuses[period.collection_status]}`,
+        ),
+      );
+      periods.append(row);
+    }
+    for (const check of checks) review.append(ui.element("li", "", check));
+  }
   function showGraph(progress) {
     const steps = document.getElementById("graph-steps");
     steps.replaceChildren();
@@ -200,6 +239,7 @@
     renderThread(ticket.messages);
     const context = ticket.staff_context || {};
     showSnapshot(context, ticket.latest_account_snapshot);
+    showBillingEvidence(context);
     showArticles(context.article_titles);
     showGraph(ticket.progress || {});
     const draft = document.getElementById("draft");
