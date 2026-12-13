@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import re
-from calendar import month_name
-from datetime import UTC, datetime, timedelta
+from calendar import month_name, monthrange
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -23,6 +23,13 @@ logger = logging.getLogger(__name__)
 UPGRADE = re.compile(r"\b(?:upgrad\w*|switch\w*|chang\w* (?:my |the )?plans?)\b", re.I)
 OVERAGE = re.compile(r"\b(?:overages?|pay[ -]as[ -]you[ -]go)\b", re.I)
 CHARGE = re.compile(r"\b(?:charg\w*|bill\w*|paid|paying|payment\w*|invoic\w*)\b", re.I)
+CREDIT_BALANCE = re.compile(
+    r"\b(?:how many (?:included )?credits|"
+    r"(?:remaining|available) (?:included )?credits|"
+    r"credits (?:are |do i have )?(?:left|remaining|available)|"
+    r"included credit balance)\b",
+    re.I,
+)
 MONTHS = {month_name[month].lower(): month for month in range(1, 13)}
 MONTHS.update({name[:3]: month for name, month in MONTHS.items()})
 MONTHS["sept"] = 9
@@ -154,6 +161,76 @@ def _money(cents: int) -> str:
     return f"${Decimal(cents) / 100:,.2f}"
 
 
+def _day_label(day: date) -> str:
+    return f"{month_name[day.month]} {day.day}"
+
+
+def _charge_paragraph(period: BillingPeriod, as_of: datetime) -> str:
+    month_start = date.fromisoformat(f"{period.period_key}-01")
+    month = month_name[month_start.month]
+    checked = _day_label(as_of.date())
+    if period.collection_status == "none":
+        return f"As of {checked}, we show no pay-as-you-go charge for {month}."
+    if period.collection_status == "collected":
+        return (
+            f"As of {checked}, we’ve collected {_money(period.collected_cents)} "
+            f"for your pay-as-you-go usage in {month}."
+        )
+
+    outstanding = _money(max(0, period.accrued_cents - period.collected_cents))
+    if period.collection_status == "in_progress":
+        return (
+            f"As of {checked}, we’re processing a payment of {outstanding} "
+            f"for your pay-as-you-go usage in {month}."
+        )
+    if period.collected_cents:
+        return (
+            f"As of {checked}, we’ve collected {_money(period.collected_cents)} "
+            f"for your {month} pay-as-you-go usage. {outstanding} is still pending."
+        )
+
+    usage = f"your {period.overage_credits:,} pay-as-you-go credits in {month}"
+    if period.period_key != as_of.strftime("%Y-%m"):
+        return f"As of {checked}, the {outstanding} for {usage} is still pending."
+    days_in_month = monthrange(month_start.year, month_start.month)[1]
+    billing_date = _day_label(month_start + timedelta(days=days_in_month))
+    return (
+        f"As of {checked}, we haven’t charged the {outstanding} for {usage}. "
+        f"We expect to bill it on {billing_date} (UTC)."
+    )
+
+
+def _upgrade_paragraph(upgrade: ConfirmedUpgrade | None, period: BillingPeriod) -> str:
+    if upgrade is None:
+        return (
+            "Your higher credit allowance applies to new usage after the upgrade. "
+            "Any pay-as-you-go usage from before the upgrade stays on your balance "
+            "and is billed separately from your subscription."
+        )
+    if (
+        upgrade.pre_upgrade_overage_credits > 0
+        and upgrade.pre_upgrade_overage_credits == period.overage_credits
+        and upgrade.pre_upgrade_overage_cents == period.accrued_cents
+    ):
+        balance = (
+            "Those pay-as-you-go credits were used before the upgrade, "
+            "so they’re billed separately from your subscription."
+        )
+    elif upgrade.pre_upgrade_overage_credits > 0:
+        balance = (
+            f"That month’s pay-as-you-go usage includes "
+            f"{upgrade.pre_upgrade_overage_credits:,} credits "
+            f"({_money(upgrade.pre_upgrade_overage_cents)}) "
+            "recorded before the upgrade."
+        )
+    else:
+        balance = "Any pay-as-you-go usage is billed separately from your subscription."
+    return (
+        f"Your upgrade from {upgrade.from_plan} to {upgrade.to_plan} gives you "
+        f"more included credits for new usage. {balance}"
+    )
+
+
 def _billing_facts(
     query: str, evidence: BillingEvidence, about_upgrade: bool
 ) -> tuple[list[str], list[str]]:
@@ -187,63 +264,26 @@ def _billing_facts(
     if period is None:
         return [], [f"Verify account usage and collection status for {key}."]
 
-    statements = []
+    statements = [_charge_paragraph(period, as_of)]
     review = []
-    upgrade = _matching_upgrade(period, evidence, query) if about_upgrade else None
-    if upgrade:
-        date = upgrade.effective_at.astimezone(UTC).date().isoformat()
-        statements.append(
-            f"Your upgrade from {upgrade.from_plan} to {upgrade.to_plan} "
-            f"took effect on {date} (UTC)."
-        )
-        statements.append(
-            f"At the time of the upgrade, you had accrued "
-            f"{upgrade.pre_upgrade_overage_credits:,} pay-as-you-go credits "
-            f"({_money(upgrade.pre_upgrade_overage_cents)})."
-        )
-    elif about_upgrade:
-        review.append("Verify the effective upgrade and any pre-upgrade overage.")
-
-    timestamp = as_of.strftime("%Y-%m-%d %H:%M UTC")
-    statements.append(
-        f"For {key}, StudyForge records {period.included_credits_used:,} included "
-        f"credits and {period.overage_credits:,} pay-as-you-go credits used "
-        f"as of {timestamp}."
-    )
+    if about_upgrade:
+        upgrade = _matching_upgrade(period, evidence, query)
+        statements.append(_upgrade_paragraph(upgrade, period))
+        if upgrade is None:
+            review.append("Verify the effective upgrade and any pre-upgrade overage.")
     if (
         key == evidence.current_period_key
         and period.included_credits_remaining is not None
+        and CREDIT_BALANCE.search(query)
     ):
         statements.append(
-            f"You had {period.included_credits_remaining:,} included credits "
-            "remaining at that time."
+            f"As of {_day_label(as_of.date())}, you had "
+            f"{period.included_credits_remaining:,} included credits remaining."
         )
-    outstanding = max(0, period.accrued_cents - period.collected_cents)
-    if period.collection_status == "collected":
-        statements.append(
-            f"As of that check, StudyForge records {_money(period.collected_cents)} "
-            f"collected for {key} pay-as-you-go usage."
-        )
-    elif period.collection_status in {"outstanding", "in_progress"}:
-        if period.collected_cents:
-            statements.append(
-                f"StudyForge records {_money(period.collected_cents)} "
-                "collected for that month."
-            )
-        state = (
-            "pending" if period.collection_status == "outstanding" else "in progress"
-        )
-        statements.append(
-            f"As of that check, StudyForge shows {_money(outstanding)} "
-            f"in pay-as-you-go charges with collection {state}."
-        )
-        if (
-            period.collection_status == "in_progress"
-            or key != evidence.current_period_key
-        ):
-            review.append("Verify any collection activity since the ticket was filed.")
-    else:
-        statements.append("StudyForge shows no pay-as-you-go charge for that month.")
+    if period.collection_status == "in_progress" or (
+        period.collection_status == "outstanding" and key != evidence.current_period_key
+    ):
+        review.append("Verify any collection activity since the ticket was filed.")
     return statements, review
 
 
@@ -293,6 +333,18 @@ def prepare_billing_reply(
     else:
         facts, review = _billing_facts(query, evidence, about_upgrade)
     context.update(billing_review=review, article_titles=[title], enough_context=True)
-    result["suggested_reply"] = " ".join(facts + [policy_text])
+    introduction = (
+        "Thank you for reaching out about your pay-as-you-go balance after the upgrade."
+        if about_upgrade
+        else "Thank you for reaching out about your pay-as-you-go billing."
+    )
+    result["suggested_reply"] = "\n\n".join(
+        [
+            "Dear StudyForge member,",
+            introduction,
+            *(facts or [policy_text]),
+            "Kind regards,\nStudyForge Support",
+        ]
+    )
     result["suggested_citations"] = [title]
     return result

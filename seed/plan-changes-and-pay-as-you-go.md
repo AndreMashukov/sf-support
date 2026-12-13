@@ -8,4 +8,4 @@ Included credits and pay-as-you-go credits both count toward your total usage. T
 
 ## When a pay-as-you-go charge appears
 
-Each usage month follows the UTC calendar. StudyForge totals pay-as-you-go usage for that month and processes the separate charge after the month closes. Contact Help & support if you want us to check the amount or its collection status.
+Each usage month follows the UTC calendar. StudyForge totals pay-as-you-go usage for that month and starts processing it as a separate charge on the first day of the following month (UTC). Contact Help & support if you want us to check the amount or its collection status.

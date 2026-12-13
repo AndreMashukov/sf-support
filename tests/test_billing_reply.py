@@ -1,5 +1,6 @@
 import base64
 import json
+from calendar import month_name as calendar_month_name
 from copy import deepcopy
 
 import pytest
@@ -92,17 +93,48 @@ def test_billing_ticket_creates_only_a_staff_draft_and_ignores_customer_amounts(
     content = staff["suggested_reply"]
     assert "Standard to Pro" in content
     assert "2,596 pay-as-you-go credits" in content
-    assert "$64.90" in content and "pending" in content
-    assert "6,000 included credits remaining" in content
+    assert "we haven’t charged the $64.90" in content
+    assert "included credits remaining" not in content
     assert "9,999" not in content and "$99.99" not in content
+
+
+def test_upgrade_charge_reply_leads_with_payment_and_scheduled_billing(evidence):
+    evidence["periods"][0].update(
+        upgrade=None, included_credits_used=2045, included_credits_remaining=5955
+    )
+    result = draft(QUESTION, evidence)
+    content = result["suggested_reply"]
+    assert content == (
+        "Dear StudyForge member,\n\n"
+        "Thank you for reaching out about your pay-as-you-go balance "
+        "after the upgrade.\n\n"
+        "As of December 13, we haven’t charged the $64.90 for your "
+        "2,596 pay-as-you-go credits in December. We expect to bill it "
+        "on January 1 (UTC).\n\n"
+        "Your higher credit allowance applies to new usage after the upgrade. Any "
+        "pay-as-you-go usage from before the upgrade stays on your balance "
+        "and is billed separately from your subscription.\n\n"
+        "Kind regards,\nStudyForge Support"
+    )
+    assert (
+        "Verify the effective upgrade and any pre-upgrade overage."
+        in (result["staff_context"]["billing_review"])
+    )
+
+
+def test_billing_reply_includes_remaining_allowance_when_requested(evidence):
+    content = draft(QUESTION + " How many included credits do I have left?", evidence)[
+        "suggested_reply"
+    ]
+    assert "6,000 included credits remaining" in content
 
 
 @pytest.mark.parametrize(
     ("state", "paid", "expected"),
     [
-        ("collected", 6490, "$64.90 collected"),
-        ("in_progress", 0, "collection in progress"),
-        ("outstanding", 1000, "$54.90 in pay-as-you-go charges"),
+        ("collected", 6490, "we’ve collected $64.90"),
+        ("in_progress", 0, "we’re processing a payment of $64.90"),
+        ("outstanding", 1000, "$54.90 is still pending"),
     ],
 )
 def test_january_ticket_makes_december_collection_status_explicit(
@@ -120,16 +152,17 @@ def test_january_ticket_makes_december_collection_status_explicit(
     result = draft("Was last month's pay-as-you-go charge paid?", evidence)
     content = result["suggested_reply"]
     assert expected in content
-    assert "For 2026-12" in content and "2027-01-02 04:00 UTC" in content
+    assert "December" in content and "As of January 2" in content
+    assert "expect to bill it" not in content
     assert "6,000" not in content
 
 
 @pytest.mark.parametrize(
     ("payment", "paid", "expected"),
     [
-        ("collected", 6490, "$64.90 collected"),
-        ("in_progress", 0, "collection in progress"),
-        ("outstanding", 0, "collection pending"),
+        ("collected", 6490, "we’ve collected $64.90"),
+        ("in_progress", 0, "we’re processing a payment of $64.90"),
+        ("outstanding", 0, "is still pending"),
     ],
 )
 def test_undated_charge_uses_the_previous_month_after_rollover(
@@ -155,10 +188,10 @@ def test_undated_charge_uses_the_previous_month_after_rollover(
     ]
     content = draft("Why was I charged for pay-as-you-go?", evidence)["suggested_reply"]
     assert expected in content
-    assert "For 2026-12" in content
+    assert "December" in content
     assert "no pay-as-you-go charge" not in content
     current = draft("What is my pay-as-you-go charge this month?", evidence)
-    assert "For 2027-01" in current["suggested_reply"]
+    assert "no pay-as-you-go charge for January" in current["suggested_reply"]
 
 
 @pytest.mark.parametrize(
@@ -177,14 +210,14 @@ def test_named_usage_month_accepts_abbreviations(
     evidence.update(as_of=captured_at, current_period_key=current)
     evidence["periods"] = [{**DECEMBER, "period_key": requested, "upgrade": None}]
     assert (
-        f"For {requested}"
+        f"in {calendar_month_name[int(requested[-2:])]}"
         in draft(f"{month_name} overage?", evidence)["suggested_reply"]
     )
 
 
 def test_may_as_a_verb_does_not_select_a_usage_month(evidence):
     result = draft("May I ask why I was charged for pay-as-you-go?", evidence)
-    assert "For 2026-12" in result["suggested_reply"]
+    assert "pay-as-you-go credits in December" in result["suggested_reply"]
 
 
 def test_missing_and_older_evidence_produce_only_policy_and_staff_review(evidence):
@@ -193,7 +226,9 @@ def test_missing_and_older_evidence_produce_only_policy_and_staff_review(evidenc
         ("Was my October overage charged?", evidence),
     ]:
         result = draft(query, data)
-        assert result["suggested_reply"] == POLICY
+        content = result["suggested_reply"]
+        assert content.startswith("Dear StudyForge member,\n\nThank you")
+        assert content.endswith(f"{POLICY}\n\nKind regards,\nStudyForge Support")
         assert result["staff_context"]["billing_review"]
 
 
