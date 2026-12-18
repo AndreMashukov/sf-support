@@ -47,7 +47,7 @@ The evidence attached to a bug or billing **Ticket** for staff review, including
 _Avoid_: internal note shown to the user, system message
 
 **Suggested reply**:
-A draft for **Staff** to review and send as a staff message. Billing drafts cite Help for policy and use **Billing evidence** for the user's account facts. The draft is visible to **Staff** until they post it.
+A draft for **Staff** to review and send as a staff message. Billing drafts cite Help for policy and use **Billing evidence** for the user's account facts. Bug drafts never contain account data; the **Account snapshot** stays in **Staff context**. When there is nothing to draft, the reply is empty, not a list of account fields. The draft is visible to **Staff** until they post it.
 _Avoid_: auto-reply, resolution, RAG answer to the user
 
 ## Knowledge

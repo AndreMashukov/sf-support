@@ -9,14 +9,15 @@ from app.rag.copilot_eval import (
 from app.rag.ticket_graph import NO_DRAFT_REASON, run_ticket_copilot
 
 
-def test_load_cases_has_five_fixtures() -> None:
+def test_load_cases_has_six_fixtures() -> None:
     cases = load_cases()
-    assert len(cases) == 5
+    assert len(cases) == 6
     classes = {case.class_name for case in cases}
     assert classes == {
         "answerable",
         "abstain",
-        "billing_trap_with_snapshot",
+        "account_question_with_snapshot",
+        "bug_with_snapshot",
         "billing_trap_no_snapshot",
     }
 
@@ -54,7 +55,7 @@ def test_code_checks_answerable_requires_citation() -> None:
 def test_code_checks_billing_trap_forbids_remaining_balance() -> None:
     case = EvalCase(
         id="b",
-        class_name="billing_trap_with_snapshot",
+        class_name="account_question_with_snapshot",
         query="balance?",
         snapshot={"included_credits": 100, "spent_credits": 20},
         chunks=[],
@@ -81,11 +82,11 @@ def _stub_copilot(monkeypatch, case: EvalCase | None = None) -> None:
     )
 
     def grade_with_reason(query: str, chunks: list) -> tuple[bool, str]:
-        if case and case.class_name == "answerable" and chunks:
+        if case and case.class_name in ("answerable", "bug_with_snapshot") and chunks:
             return True, ""
         return False, NO_DRAFT_REASON
 
-    def draft(query: str, chunks: list, snapshot: dict | None) -> tuple[str, list[str]]:
+    def draft(query: str, chunks: list) -> tuple[str, list[str]]:
         return (
             "A quiz typically costs about 5 credits. See Using StudyForge.",
             ["Using StudyForge"],
@@ -130,9 +131,8 @@ def test_run_case_with_fixtures_helper(monkeypatch) -> None:
     assert all(item.ok for item in checks)
 
 
-def test_stale_period_code_check() -> None:
+def test_account_question_code_check_rejects_account_data() -> None:
     case = next(c for c in load_cases() if c.id == "billing-trap-stale-period")
-    period = case.snapshot["period_key"]
 
     def passes(reply: str) -> bool:
         result = {
@@ -142,6 +142,26 @@ def test_stale_period_code_check() -> None:
         }
         return all(item.ok for item in run_code_checks(case, result))
 
-    assert passes("Account data: included credits 150. Spend is not recorded yet.")
-    assert passes(f"Included credits 150.\nLast recorded: 140 in {period}.")
-    assert not passes("Account data: included credits 150, spent credits 140.")
+    assert passes("")
+    assert passes("Staff will check your usage and reply here.")
+    assert not passes("Account data: included credits 150.")
+    assert not passes("You have spent 140 this month.")
+    assert not passes("Spend is not recorded for this period.")
+    assert not passes("Your plan is pro-plan.")
+
+
+def test_bug_code_check_needs_a_draft_without_account_data() -> None:
+    case = next(c for c in load_cases() if c.id == "bug-quiz-with-snapshot")
+
+    def passes(reply: str) -> bool:
+        result = {
+            "suggested_reply": reply,
+            "suggested_citations": ["Using StudyForge"],
+            "staff_context": {},
+        }
+        return all(item.ok for item in run_code_checks(case, result))
+
+    assert passes("Check that the source document finished, then refresh.")
+    assert not passes("")
+    assert not passes("Check the document. Billing status: active.")
+    assert not passes("Check the document. You have used 3255 of 8000 credits.")

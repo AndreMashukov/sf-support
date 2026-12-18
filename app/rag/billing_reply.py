@@ -15,7 +15,6 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.db import SessionLocal
 from app.models import Article, ArticleSource, ArticleStatus
-from app.rag.ticket_graph import snapshot_only_brief
 from app.support_bus.postgres_copy import get_account_snapshot
 
 POLICY_PATH = "seed/plan-changes-and-pay-as-you-go.md"
@@ -318,9 +317,8 @@ def prepare_billing_reply(
         context["billing_review"] = [
             "Review this billing question and the account evidence."
         ]
+        # The snapshot and evidence are in staff context; no field-list reply.
         context["no_draft_reason"] = "This billing question needs staff review."
-        if snapshot:
-            result["suggested_reply"] = snapshot_only_brief(snapshot)
         return result
 
     policy = _published_policy()

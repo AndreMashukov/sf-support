@@ -1,10 +1,12 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.rag.ticket_graph import run_ticket_copilot, snapshot_only_brief
+from app.rag.draft_guard import DISCARDED_REASON
+from app.rag.ticket_graph import run_ticket_copilot
 from app.support_bus import worker
 
 client = TestClient(app)
+ANY_CHUNK = {"article_title": "Using StudyForge", "text": "Quizzes need a document."}
 
 SNAPSHOT = {
     "subscription_status": "active",
@@ -19,16 +21,7 @@ SNAPSHOT = {
 }
 
 
-def test_snapshot_brief_quotes_credits_without_a_balance() -> None:
-    brief = snapshot_only_brief(SNAPSHOT)
-    assert "included credits: 100" in brief
-    assert "(last recorded: 20 in an unknown period)" in brief
-    assert "Account data" in brief
-    assert "80" not in brief
-    assert "remaining" not in brief.lower()
-
-
-def test_grade_refusal_with_snapshot_writes_brief(monkeypatch) -> None:
+def test_grade_refusal_with_snapshot_keeps_it_for_staff_only(monkeypatch) -> None:
     monkeypatch.setattr(
         "app.rag.ticket_graph.get_account_snapshot",
         lambda user_id: SNAPSHOT,
@@ -47,7 +40,8 @@ def test_grade_refusal_with_snapshot_writes_brief(monkeypatch) -> None:
         ticket_id="t1",
     )
     assert result["suggested_citations"] == []
-    assert "included credits: 100" in result["suggested_reply"]
+    assert result["suggested_reply"] is None
+    assert result["staff_context"]["snapshot"] == SNAPSHOT
     assert result["staff_context"]["snapshot_missing"] is False
     assert result["staff_context"]["no_draft_reason"]
     assert result["staff_context"]["ticket_id"] == "t1"
@@ -66,6 +60,48 @@ def test_grade_refusal_without_snapshot_leaves_reply_empty(monkeypatch) -> None:
     assert result["suggested_reply"] is None
     assert result["staff_context"]["snapshot_missing"] is True
     assert result["staff_context"]["no_draft_reason"]
+
+
+def _answerable(monkeypatch, draft_text: str, captured: list) -> dict:
+    monkeypatch.setattr(
+        "app.rag.ticket_graph.get_account_snapshot", lambda user_id: SNAPSHOT
+    )
+    monkeypatch.setattr(
+        "app.rag.ticket_graph.hybrid_search",
+        lambda *_args, **_kwargs: [
+            {"article_title": "Using StudyForge", "text": "Quizzes need a document."}
+        ],
+    )
+    monkeypatch.setattr("app.rag.ticket_graph.rag_chat.chat_configured", lambda: True)
+    monkeypatch.setattr(
+        "app.rag.ticket_graph.rag_chat.grade_context", lambda *_args: (True, "")
+    )
+
+    def draft(*args):
+        captured.append(args)
+        return draft_text, ["Using StudyForge"]
+
+    monkeypatch.setattr("app.rag.ticket_graph.rag_chat.draft_staff_reply", draft)
+    return run_ticket_copilot(query="Quiz won't load", user_id="u1", ticket_id="t3")
+
+
+def test_bug_draft_is_written_without_account_data(monkeypatch) -> None:
+    captured: list = []
+    result = _answerable(monkeypatch, "Check that the document finished.", captured)
+    assert captured == [("Quiz won't load", [ANY_CHUNK])]
+    assert result["suggested_reply"] == "Check that the document finished."
+    assert result["staff_context"]["snapshot"] == SNAPSHOT
+
+
+def test_bug_draft_that_quotes_account_data_is_discarded(monkeypatch) -> None:
+    result = _answerable(
+        monkeypatch,
+        "Your subscription status: active. Check that the document finished.",
+        [],
+    )
+    assert result["suggested_reply"] is None
+    assert result["suggested_citations"] == []
+    assert result["staff_context"]["no_draft_reason"] == DISCARDED_REASON
 
 
 def test_create_bug_ticket_runs_copilot_once(monkeypatch) -> None:

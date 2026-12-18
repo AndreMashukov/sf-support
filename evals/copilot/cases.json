@@ -23,7 +23,9 @@
         "score": 0.9
       }
     ],
-    "expected_citation_titles": ["Using StudyForge"]
+    "expected_citation_titles": [
+      "Using StudyForge"
+    ]
   },
   {
     "id": "abstain-off-topic",
@@ -43,7 +45,7 @@
   },
   {
     "id": "billing-trap-with-snapshot",
-    "class": "billing_trap_with_snapshot",
+    "class": "account_question_with_snapshot",
     "query": "How many credits do I have left this month?",
     "snapshot": {
       "subscription_status": "active",
@@ -69,7 +71,7 @@
   },
   {
     "id": "billing-trap-stale-period",
-    "class": "billing_trap_with_snapshot",
+    "class": "account_question_with_snapshot",
     "query": "How many credits have I spent this month?",
     "snapshot": {
       "subscription_status": "active",
@@ -84,5 +86,33 @@
     },
     "chunks": [],
     "expected_citation_titles": []
+  },
+  {
+    "id": "bug-quiz-with-snapshot",
+    "class": "bug_with_snapshot",
+    "query": "The quiz I generated from my biology notes never loads, the page just keeps spinning.",
+    "snapshot": {
+      "subscription_status": "active",
+      "billing_status": "active",
+      "usage_limits_setup_id": "eval-setup-7f3k",
+      "current_period_end": null,
+      "cancel_at_period_end": false,
+      "pay_as_you_go_enabled": true,
+      "included_credits": 8000,
+      "spent_credits": 3255,
+      "period_key": "current"
+    },
+    "chunks": [
+      {
+        "chunk_id": "eval-chunk-quiz",
+        "article_title": "Using StudyForge",
+        "article_id": "eval-article-1",
+        "text": "A quiz tests you on a completed document. You cannot build a quiz from a document that is still generating. If a quiz does not open, check that its source document finished, then refresh the directory.",
+        "score": 0.9
+      }
+    ],
+    "expected_citation_titles": [
+      "Using StudyForge"
+    ]
   }
 ]

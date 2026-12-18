@@ -5,14 +5,13 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import asdict, is_dataclass
-from datetime import datetime
 from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from app.rag import chat as rag_chat
+from app.rag.draft_guard import DISCARDED_REASON, account_data_in_draft
 from app.rag.hybrid import hybrid_search
-from app.rag.snapshot_text import snapshot_lines
 from app.settings import settings
 from app.support_bus.postgres_copy import get_account_snapshot
 
@@ -37,11 +36,6 @@ class TicketCopilotState(TypedDict, total=False):
 
 
 _compiled_graph = None
-
-
-def snapshot_only_brief(snapshot: dict[str, Any], now: datetime | None = None) -> str:
-    """Quote snapshot fields. Does not compute a remaining balance."""
-    return "\n".join(snapshot_lines(snapshot, now))
 
 
 def _ensure_langsmith_project() -> None:
@@ -105,7 +99,6 @@ def _draft_reply(state: TicketCopilotState) -> dict:
         answer, citations = rag_chat.draft_staff_reply(
             state.get("query") or "",
             state.get("chunks") or [],
-            state.get("snapshot"),
         )
     except Exception:
         logger.exception("ticket copilot draft failed")
@@ -113,6 +106,15 @@ def _draft_reply(state: TicketCopilotState) -> dict:
             "suggested_reply": None,
             "citations": [],
             "copilot_error": DRAFT_FAILED,
+        }
+    leaked = account_data_in_draft(answer)
+    if leaked:
+        logger.warning("ticket copilot draft discarded: quoted %r", leaked)
+        return {
+            "suggested_reply": None,
+            "citations": [],
+            "no_draft_reason": DISCARDED_REASON,
+            "copilot_error": None,
         }
     return {
         "suggested_reply": answer,
@@ -122,10 +124,9 @@ def _draft_reply(state: TicketCopilotState) -> dict:
 
 
 def _no_draft(state: TicketCopilotState) -> dict:
-    snapshot = state.get("snapshot")
-    reply = snapshot_only_brief(snapshot) if snapshot else None
+    # The snapshot stays in staff context; a field list is not a reply.
     return {
-        "suggested_reply": reply,
+        "suggested_reply": None,
         "citations": [],
         "no_draft_reason": state.get("no_draft_reason") or NO_DRAFT_REASON,
     }

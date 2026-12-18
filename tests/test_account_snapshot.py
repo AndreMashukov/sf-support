@@ -105,9 +105,5 @@ def test_snapshot_lines_stale_spend() -> None:
     ]
 
 
-def test_no_draft_brief_with_stale_snapshot() -> None:
-    reply = _no_draft({"snapshot": _snapshot("2000-01", 140)})["suggested_reply"]
-    assert "not recorded for this period" in reply
-    assert [line for line in reply.splitlines() if "140" in line] == [
-        "  (last recorded: 140 in 2000-01)"
-    ]
+def test_no_draft_never_turns_the_snapshot_into_a_reply() -> None:
+    assert _no_draft({"snapshot": _snapshot("2000-01", 140)})["suggested_reply"] is None

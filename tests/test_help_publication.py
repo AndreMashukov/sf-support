@@ -172,7 +172,7 @@ def test_published_ticket_help_feeds_both_graphs(help_sessions, monkeypatch):
     monkeypatch.setattr(chat, "grade_context", lambda *args: (True, ""))
     monkeypatch.setattr(ticket_graph, "get_account_snapshot", lambda _: None)
 
-    def reply_from_help(_query, chunks, _context):
+    def reply_from_help(_query, chunks):
         article = chunks[0]
         assert "conversation is read-only after closure" in article["text"]
         return "Yes. Open the closed ticket to read the replies.", [

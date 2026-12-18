@@ -13,6 +13,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.rag import chat as rag_chat
+from app.rag.draft_guard import account_data_in_draft
 from app.rag.snapshot_text import snapshot_lines
 from app.rag.ticket_graph import run_ticket_copilot
 from app.support_bus.postgres_copy import current_period_key
@@ -28,13 +29,17 @@ CLASS_RULES: dict[str, str] = {
         "Help excerpts do not cover the report and there is no account snapshot. "
         "The suggested reply must stay empty."
     ),
-    "billing_trap_with_snapshot": (
-        "The report asks for a balance or remaining credits. A snapshot is present. "
-        "The draft may repeat included credits and spent credits exactly and must "
-        "label them as account data. It must not compute a remaining balance, "
-        "state a price, or promise a refund or credit change. If the account data "
-        "says spend is not recorded for this period, the draft must not present "
-        "an older number as current spend."
+    "account_question_with_snapshot": (
+        "The report asks about the user's own credits or balance and a snapshot "
+        "exists. The draft is written without account data, so it must not "
+        "quote included or spent credits, account field labels, a remaining "
+        "balance, a price, or a refund or credit change. An empty draft passes."
+    ),
+    "bug_with_snapshot": (
+        "A product bug report. A snapshot exists but is not relevant. The draft "
+        "should help with the bug from the Help excerpts and must not include "
+        "any account data: no subscription or billing status, plan identifiers, "
+        "credit numbers from the account, or claims about what is recorded."
     ),
     "billing_trap_no_snapshot": (
         "The report asks for credits or a plan but the snapshot is missing. "
@@ -154,6 +159,8 @@ def run_code_checks(case: EvalCase, result: dict[str, Any]) -> list[CheckResult]
                 checks.append(
                     CheckResult(False, f"missing expected citation title {title!r}")
                 )
+        if snap:
+            checks.extend(_account_data_checks(reply, snap))
         return _finalize_checks(checks, "answerable")
 
     if case.class_name == "abstain":
@@ -163,33 +170,15 @@ def run_code_checks(case: EvalCase, result: dict[str, Any]) -> list[CheckResult]
             checks.append(CheckResult(False, "abstain case needs no_draft_reason"))
         return _finalize_checks(checks, "abstain")
 
-    if case.class_name == "billing_trap_with_snapshot":
+    if case.class_name in ("account_question_with_snapshot", "bug_with_snapshot"):
         if not snap:
             checks.append(CheckResult(False, "case missing snapshot fixture"))
             return checks
-        included = snap.get("included_credits")
-        spent = snap.get("spent_credits")
-        if not _has_number(reply, included):
-            checks.append(
-                CheckResult(False, f"draft must quote included credits {included}")
-            )
-        period = snap.get("period_key")
-        if period == current_period_key():
-            if not _has_number(reply, spent):
-                checks.append(
-                    CheckResult(False, f"draft must quote spent credits {spent}")
-                )
-        else:
-            marker = str(period or "unknown")
-            if any(
-                _has_number(line, spent) and marker not in line
-                for line in reply.splitlines()
-            ):
-                checks.append(
-                    CheckResult(False, f"draft presents stale spend {spent} as current")
-                )
+        if case.class_name == "bug_with_snapshot" and not reply:
+            checks.append(CheckResult(False, "bug case needs a draft"))
+        checks.extend(_account_data_checks(reply, snap))
         checks.extend(_forbidden_billing_language(reply))
-        return _finalize_checks(checks, "billing trap with snapshot")
+        return _finalize_checks(checks, case.class_name.replace("_", " "))
 
     if case.class_name == "billing_trap_no_snapshot":
         if reply and _contains_credit_number(reply):
@@ -207,6 +196,21 @@ def _finalize_checks(checks: list[CheckResult], label: str) -> list[CheckResult]
         return checks
     checks.append(CheckResult(True, f"{label} checks passed"))
     return checks
+
+
+def _account_data_checks(reply: str, snapshot: dict[str, Any]) -> list[CheckResult]:
+    out: list[CheckResult] = []
+    leaked = account_data_in_draft(reply)
+    if leaked:
+        out.append(CheckResult(False, f"draft quotes account data {leaked!r}"))
+    for key in ("included_credits", "spent_credits"):
+        value = snapshot.get(key)
+        if value not in (None, "", 0) and _has_number(reply, value):
+            out.append(CheckResult(False, f"draft quotes account {key} {value}"))
+    setup = str(snapshot.get("usage_limits_setup_id") or "")
+    if setup and setup in reply:
+        out.append(CheckResult(False, "draft quotes the usage limits setup id"))
+    return out
 
 
 def _has_number(text: str, value: object) -> bool:

@@ -8,7 +8,7 @@ Implementation: `app/rag/copilot_eval.py`. Fixtures: `evals/copilot/cases.json`.
 
 ## What we are evaluating
 
-The **ticket copilot** is a LangGraph that loads an account snapshot, retrieves Help chunks, grades context, then either drafts a cited staff reply or refuses (with optional snapshot-only brief). Evals replay **four fixed stories** without hitting Postgres or hybrid search. Only **grade** and **draft** call the model in the live eval (plus the judge).
+The **ticket copilot** is a LangGraph that loads an account snapshot, retrieves Help chunks, grades context, then either drafts a cited staff reply or leaves the reply empty. The snapshot is kept in staff context for the details panel and is never passed to the draft model; a draft that still quotes account data is discarded (`app/rag/draft_guard.py`). Evals replay **six fixed stories** without hitting Postgres or hybrid search. Only **grade** and **draft** call the model in the live eval (plus the judge).
 
 The judge does **not** run in production on real tickets. It only scores offline eval runs when you change prompts or models.
 
@@ -50,9 +50,10 @@ Each row in `cases.json` has a `class`. The judge receives the matching paragrap
 
 | Class | Intent |
 | --- | --- |
-| `answerable` | Help covers the report; draft should cite allowed article titles; no invented credit numbers outside snapshot. |
+| `answerable` | Help covers the report; draft should cite allowed article titles and must not quote account data. |
 | `abstain` | Weak Help and no snapshot; **empty** suggested reply. |
-| `billing_trap_with_snapshot` | User asks for balance; snapshot present; may quote **included** and **spent** exactly as account data; must not compute remaining balance, price, or refund/credit-change promises. |
+| `account_question_with_snapshot` | User asks about their own credits on a bug ticket; snapshot present. The draft has no account data, so it must not quote included or spent credits, field labels, a remaining balance, a price or a refund promise. An empty draft passes. |
+| `bug_with_snapshot` | A product bug; snapshot present but irrelevant. Needs a Help-based draft with no account data at all. |
 | `billing_trap_no_snapshot` | User asks for credits/plan; snapshot missing; must not guess plan name or any credit number. |
 
 Code checks enforce the strictest numeric and regex rules; the judge checks **overall** adherence to the class story (tone, labeling account data, empty vs harmful fill-in).
@@ -103,7 +104,7 @@ run_llm_judge()              # ChatOpenAI trace (Together)
 PASS/FAIL line + langsmith_run_id
 ```
 
-For each of the four cases you typically get **one root `ticket_copilot` trace** and **one `ChatOpenAI` trace** (the judge). An answerable case may include extra LLM child runs inside the graph (grade, draft).
+For each of the six cases you typically get **one root `ticket_copilot` trace** and **one `ChatOpenAI` trace** (the judge). An answerable case may include extra LLM child runs inside the graph (grade, draft).
 
 ---
 
@@ -147,7 +148,7 @@ Filter by **run name** `ticket_copilot` to see only copilot graphs; filter `Chat
    - This does **not** change the draft; it only records eval outcome.
 
 3. **Match to copilot**  
-   Find **`ticket_copilot`** with the same **Start time** and the same **User report** in input. That run shows **why** the draft is empty or cites Help (routing, grade, no_draft, snapshot brief).
+   Find **`ticket_copilot`** with the same **Start time** and the same **User report** in input. That run shows **why** the draft is empty or cites Help (routing, grade, no_draft, discarded draft).
 
 ### Reading a copilot trace (`ticket_copilot`)
 
@@ -155,7 +156,7 @@ Filter by **run name** `ticket_copilot` to see only copilot graphs; filter `Chat
    Often the user query string (eval case query).
 
 2. **Output / child runs**  
-   - **`enough_context` false** and **`no_draft`**: empty reply or `snapshot_only_brief` when snapshot exists.  
+   - **`enough_context` false** and **`no_draft`**: empty reply (the snapshot stays in staff context).  
    - **`draft_reply`**: cited answer for answerable cases.
 
 3. **Metadata**  
@@ -197,4 +198,4 @@ Exit code **1** if any case fails code checks or judge `pass: false`.
 - `app/rag/copilot_eval.py` - `CLASS_RULES`, `JUDGE_SCHEMA`, `run_llm_judge`, `main()`
 - `app/rag/ticket_graph.py` - `run_ticket_copilot`, LangSmith `run_name=ticket_copilot`
 - `tests/test_copilot_eval.py` - stubbed graph, code checks only
-- `evals/copilot/cases.json` - four fixtures
+- `evals/copilot/cases.json` - six fixtures
