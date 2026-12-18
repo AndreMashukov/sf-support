@@ -18,6 +18,10 @@ MAX_MESSAGE_CHARS = 4000
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _CARD = re.compile(r"\b(?:\d[ -]?){12,19}\b")
 _URL_QUERY = re.compile(r"(https?://[^\s?#]+)[?#][^\s]*")
+# Record ids written into text (Firestore ids, tokens): letters and digits, 16+.
+_RECORD_ID = re.compile(
+    r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{16,}\b"
+)
 # Keys in pipeline results that identify people or records, not the problem.
 _DROPPED_KEYS = {
     "ticket_id",
@@ -32,6 +36,7 @@ def mask_text(text: str) -> str:
     masked = _EMAIL.sub("[email]", text)
     masked = _CARD.sub("[number]", masked)
     masked = _URL_QUERY.sub(r"\1", masked)
+    masked = _RECORD_ID.sub("[id]", masked)
     if len(masked) > MAX_MESSAGE_CHARS:
         masked = masked[:MAX_MESSAGE_CHARS] + " [cut]"
     return masked

@@ -85,6 +85,14 @@ def test_mask_text_hides_emails_cards_and_url_queries() -> None:
     assert "[email]" in masked and "[number]" in masked
 
 
+def test_mask_text_hides_record_ids_in_text() -> None:
+    masked = mask_text("usage limits setup: PpeHYjdX7dCkbDBi4oHD, quiz page")
+    assert masked == "usage limits setup: [id], quiz page"
+    assert mask_text("internationalization 2026-12-18") == (
+        "internationalization 2026-12-18"
+    )
+
+
 def test_mask_text_keeps_amounts_and_cuts_long_text() -> None:
     assert mask_text("I paid $12.50 for 3,000 credits") == (
         "I paid $12.50 for 3,000 credits"
