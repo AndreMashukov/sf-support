@@ -608,6 +608,7 @@ def test_evaluation_is_stored_once_and_replaced_on_force(
 
     forced = store.evaluate_ticket(ticket_id, force=True)
     assert forced["input_tokens"] == 102
+    assert forced["created_at"] > first["created_at"]
     exported = [
         item for item in store.list_evaluations() if item["ticket_id"] == ticket_id
     ]

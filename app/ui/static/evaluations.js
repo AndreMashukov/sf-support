@@ -171,7 +171,12 @@
       end.append(time);
       if (flags.length) link.title = flags.join("\n");
       link.append(
-        ui.element("span", "avatar", ui.initials(item.title)),
+        ui.element(
+          "span",
+          "avatar",
+          // Test tickets start with a [label]; initials come from the words.
+          ui.initials((item.title || "").replace(/^\[[^\]]*\]\s*/, "")),
+        ),
         copy,
         end,
         ui.icon("chevron"),

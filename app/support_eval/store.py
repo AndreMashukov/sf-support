@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -163,6 +164,8 @@ def _save(ticket_id: str, values: dict[str, Any], *, replace_done: bool) -> bool
         else:
             for name, value in values.items():
                 setattr(row, name, value)
+            # created_at is when this result was produced, not the first run.
+            row.created_at = datetime.now(UTC)
         try:
             db.commit()
         except IntegrityError:
