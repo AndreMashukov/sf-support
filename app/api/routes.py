@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,13 @@ from app.support_bus.postgres_copy import (
     list_staff_tickets,
     persist_ticket_close,
     persist_ticket_message,
+)
+from app.support_eval.raven import evaluation_configured
+from app.support_eval.store import (
+    closed_tickets_without_evaluation,
+    evaluate_ticket,
+    get_evaluation,
+    list_evaluations,
 )
 
 router = APIRouter(prefix="/api")
@@ -73,7 +80,7 @@ def get_ticket(ticket_id: UUID, _principal: StaffDep) -> dict:
     ticket = get_ticket_for_staff(str(ticket_id))
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
-    return ticket
+    return {**ticket, "evaluation": get_evaluation(str(ticket_id))}
 
 
 @router.post("/tickets/{ticket_id}/messages")
@@ -103,6 +110,50 @@ def close_ticket(ticket_id: UUID, principal: StaffDep) -> dict:
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
     return ticket
+
+
+@router.post("/tickets/{ticket_id}/evaluate")
+def evaluate_closed_ticket(ticket_id: UUID, _principal: StaffDep) -> dict:
+    """Judge a closed ticket now, replacing any stored result."""
+    ticket = get_ticket_for_staff(str(ticket_id))
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if ticket["status"] != "closed":
+        raise HTTPException(status_code=409, detail="Ticket is still open")
+    if not evaluation_configured():
+        raise HTTPException(status_code=503, detail="Evaluation is not configured")
+    result = evaluate_ticket(str(ticket_id), force=True)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return result
+
+
+@router.post("/evaluations/backfill")
+def backfill_evaluations(
+    _principal: StaffDep, limit: int = Query(default=10, ge=1, le=25)
+) -> dict:
+    """Judge closed tickets that have no done result yet, newest first."""
+    if not evaluation_configured():
+        raise HTTPException(status_code=503, detail="Evaluation is not configured")
+    results = []
+    for ticket_id in closed_tickets_without_evaluation(limit=limit):
+        result = evaluate_ticket(ticket_id)
+        if result:
+            results.append(
+                {
+                    "ticket_id": ticket_id,
+                    "status": result["status"],
+                    "error": result["error"],
+                }
+            )
+    return {"items": results}
+
+
+@router.get("/evaluations")
+def export_evaluations(
+    _principal: StaffDep, limit: int = Query(default=200, ge=1, le=1000)
+) -> dict:
+    return {"items": list_evaluations(limit=limit)}
 
 
 @router.get("/articles")

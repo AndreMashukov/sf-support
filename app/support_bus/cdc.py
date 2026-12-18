@@ -6,6 +6,7 @@ This service does not read Firestore.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
@@ -14,6 +15,7 @@ from fastapi import APIRouter, Request, Response
 from app.settings import settings
 from app.support_bus.datastream import parse_datastream_object
 from app.support_bus.ticket_publish import publish_ticket_from_postgres
+from app.support_eval.store import evaluate_newly_closed
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +69,12 @@ async def _handle_gcs_finalized(request: Request) -> Response:
         name,
         ",".join(sorted(ticket_ids)),
     )
+    # Tickets are published first: judging a closed ticket never delays or
+    # fails the projection.
+    try:
+        await asyncio.to_thread(evaluate_newly_closed, sorted(ticket_ids))
+    except Exception:
+        logger.exception("Skip ticket evaluation after CDC")
     return Response(status_code=204)
 
 

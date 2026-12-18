@@ -42,6 +42,10 @@ _Avoid_: Stripe receipt, live account status
 One model call on a new **Ticket** that suggests its category (bug or billing), a confidence, a short title and a reason for **Staff**. The suggested title replaces the user's text as the ticket title. The user's category is kept; a disagreement is shown to **Staff** only. Triage picks the draft path only when the `ticket_triage_switches_draft` setting is on and confidence is high.
 _Avoid_: auto-categorization, routing (nothing is routed to a person)
 
+**Ticket evaluation**:
+raven-1's answers to a fixed, versioned set of questions about one closed **Ticket** (was it resolved, did the **Suggested reply** fit and get used, did **Staff** ask for facts they had, do quoted amounts match the **Billing evidence**), each with a confidence and quotes from the ticket. It is for measuring the support flow over many tickets, not for grading one staff member; trust a question only after its answers agree with staff labels.
+_Avoid_: score, rating, CSAT (the user is never asked)
+
 **Staff context**:
 The evidence attached to a bug or billing **Ticket** for staff review, including available **Account snapshot** or **Billing evidence**, Help references, and facts staff need to check.
 _Avoid_: internal note shown to the user, system message

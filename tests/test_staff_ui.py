@@ -147,11 +147,12 @@ def test_staff_can_read_the_conversation(monkeypatch) -> None:
         "messages": [{"author_type": "user", "body": "A question"}],
     }
     monkeypatch.setattr("app.api.routes.get_ticket_for_staff", lambda _id: payload)
+    monkeypatch.setattr("app.api.routes.get_evaluation", lambda _id: None)
     response = client.get(
         f"/api/tickets/{TICKET_ID}", headers={"Authorization": "Bearer fixture"}
     )
     assert response.status_code == 200
-    assert response.json() == payload
+    assert response.json() == {**payload, "evaluation": None}
 
 
 def test_ui_assets_are_local_and_templates_share_shell() -> None:

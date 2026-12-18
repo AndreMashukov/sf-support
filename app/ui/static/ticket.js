@@ -214,11 +214,7 @@
         ? `Agrees · ${triage.confidence} confidence`
         : `Looks like ${ui.category(triage.category)} · ${triage.confidence} confidence`;
     value.append(
-      ui.element(
-        "span",
-        triage.category === filed ? "" : "triage-hint",
-        label,
-      ),
+      ui.element("span", triage.category === filed ? "" : "triage-hint", label),
     );
     if (triage.draft_category && triage.draft_category !== filed)
       value.append(
@@ -231,6 +227,110 @@
     if (triage.reason)
       value.append(ui.element("p", "snapshot-asof", triage.reason));
   }
+  // Questions in the order staff read them, with the answers worth a look.
+  const evaluationQuestions = [
+    ["resolved", "Resolved", ["not_resolved", "unclear"]],
+    ["correct_category", "Real category", []],
+    ["title_quality", "Title", ["inaccurate", "not_neutral"]],
+    ["draft_addresses_problem", "Draft fits the problem", ["partly", "no"]],
+    [
+      "draft_problem",
+      "Draft problem",
+      ["wrong_fact", "promise", "account_data", "off_topic"],
+    ],
+    ["draft_usage", "Draft used", []],
+    ["redundant_request", "Asked for known info", ["yes"]],
+    ["billing_amounts_match", "Amounts match evidence", ["mismatch"]],
+    ["user_frustration", "User frustrated", ["yes"]],
+    ["help_could_answer", "Help could answer", ["yes"]],
+  ];
+  let evaluating = false;
+  function showEvaluation() {
+    const panel = document.getElementById("evaluation");
+    const list = document.getElementById("evaluation-answers");
+    const problem = document.getElementById("evaluation-error");
+    const button = document.getElementById("run-evaluation");
+    list.replaceChildren();
+    problem.hidden = true;
+    panel.hidden = ticket.status !== "closed";
+    if (panel.hidden) return;
+    const evaluation = ticket.evaluation;
+    button.textContent = evaluation ? "Evaluate again" : "Evaluate";
+    button.disabled = evaluating;
+    if (!evaluation) {
+      setText("evaluation-asof", "Not evaluated yet.");
+      return;
+    }
+    setText(
+      "evaluation-asof",
+      `${evaluation.model} · ${evaluation.question_set_version} · ${ui.date(evaluation.created_at, true)}`,
+    );
+    if (evaluation.status !== "done") {
+      problem.textContent = evaluation.error || "Evaluation failed.";
+      problem.hidden = false;
+      return;
+    }
+    const answers = evaluation.answers || {};
+    for (const [id, title, flagged] of evaluationQuestions) {
+      const answer = answers[id];
+      if (!answer) continue;
+      const item = ui.element("li");
+      const row = ui.element("div", "evaluation-answer");
+      row.dataset.flag = String(flagged.includes(answer.choice));
+      const confidence =
+        typeof answer.confidence === "number"
+          ? ` · ${Math.round(answer.confidence * 100)}%`
+          : "";
+      row.append(
+        ui.element("span", "", title),
+        ui.element(
+          "strong",
+          "",
+          `${answer.choice.replaceAll("_", " ")}${confidence}`,
+        ),
+      );
+      item.append(row);
+      for (const span of answer.evidence || [])
+        item.append(
+          ui.element(
+            "p",
+            "graph-step-detail",
+            `“${span.text}” · ${(span.sources || []).join(", ")}`,
+          ),
+        );
+      list.append(item);
+    }
+  }
+  document
+    .getElementById("run-evaluation")
+    .addEventListener("click", async () => {
+      if (!ticket || evaluating) return;
+      const session = ui.sessionVersion;
+      const status = document.getElementById("evaluation-status");
+      evaluating = true;
+      showEvaluation();
+      status.textContent = "Evaluating…";
+      status.dataset.error = "false";
+      try {
+        const result = await ui.request(
+          "/api/tickets/" + encodeURIComponent(ticketId) + "/evaluate",
+          { method: "POST" },
+        );
+        if (session !== ui.sessionVersion || !ticket) return;
+        ticket = { ...ticket, evaluation: result };
+        status.textContent = "";
+      } catch (err) {
+        if (err.name === "AbortError" || session !== ui.sessionVersion) return;
+        status.textContent =
+          err instanceof Error ? err.message : "Could not evaluate the ticket.";
+        status.dataset.error = "true";
+      } finally {
+        if (session === ui.sessionVersion) {
+          evaluating = false;
+          if (ticket) showEvaluation();
+        }
+      }
+    });
   function render() {
     const isClosed = ticket.status === "closed";
     document.title = `${ticket.title || "Conversation"} · StudyForge Support`;
@@ -271,6 +371,7 @@
     showBillingEvidence(context);
     showArticles(context.article_titles);
     showGraph(ticket.progress || {});
+    showEvaluation();
     const draft = document.getElementById("draft");
     draft.hidden = isClosed || !ticket.suggested_reply;
     setText("draft-copy", ticket.suggested_reply || "");
@@ -372,6 +473,9 @@
     document.getElementById("article-list").replaceChildren();
     setText("draft-copy", "");
     document.getElementById("graph-steps").replaceChildren();
+    document.getElementById("evaluation-answers").replaceChildren();
+    document.getElementById("evaluation").hidden = true;
+    setText("evaluation-status", "");
     for (const id of [
       "ticket-title",
       "ticket-status",
@@ -443,7 +547,8 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const body = reply.value.trim();
-    if (!body || !ticket || ticket.status === "closed" || posting || closing) return;
+    if (!body || !ticket || ticket.status === "closed" || posting || closing)
+      return;
     const version = replyVersion;
     const session = ui.sessionVersion;
     posting = true;

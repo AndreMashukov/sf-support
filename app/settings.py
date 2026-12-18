@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     # When true, a high-confidence triage category picks the draft path (billing
     # letter or bug draft). When false, triage only titles and flags tickets.
     ticket_triage_switches_draft: bool = False
+    # Closed tickets are judged by raven-1 through OpenRouter's Decisions API.
+    openrouter_decisions_url: str = "https://openrouter.ai/api/v1/decisions"
+    ticket_evaluation_model: str = "langchain/raven-1"
+    # When true, the Datastream CDC request judges newly closed tickets.
+    ticket_evaluation_on_close: bool = True
     langsmith_project: str = "sf-support"
     studyforge_web_url: str = ""
 
