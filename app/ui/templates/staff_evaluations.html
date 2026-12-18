@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Evaluations · StudyForge Support{% endblock %}
+{% block page %}evaluations{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', path='evaluations.js').path }}"></script>{% endblock %}
+{% block content %}
+<script id="evaluation-questions" type="application/json">{{ evaluation_questions | tojson }}</script>
+<section class="auth-gate" data-auth-gate><span class="brand-mark brand-mark-large">s<span>f</span></span><h1>Support quality.</h1><p id="gate-message">Checking your session…</p><button class="button button-primary" data-open-auth hidden>Sign in to continue</button></section>
+<div class="workspace-content" data-protected hidden>
+  <div class="page-heading"><p class="eyebrow">Support quality</p><div class="heading-line"><h1>Evaluations</h1><div class="heading-actions"><button class="button" id="refresh-evaluations" type="button">{{ icon('refresh', 'icon icon-small') }}Refresh</button><button class="button" id="backfill-evaluations" type="button">{{ icon('sparkles', 'icon icon-small') }}Evaluate closed tickets</button></div></div><p>raven-1 reads every closed ticket and answers the same questions. Treat the rates as uncalibrated until staff labels agree with them.</p></div>
+  <p class="post-status" id="backfill-status" role="status" aria-live="polite"></p>
+  <p class="error-banner" id="evaluations-error" role="alert" hidden><span></span><button type="button" id="retry-evaluations">Try again</button></p>
+  <div class="loading-lines" id="evaluations-loading" aria-label="Loading evaluations"><div class="loading-line"></div><div class="loading-line"></div></div>
+  <div id="evaluations-body" hidden>
+    <dl class="eval-stats" id="eval-stats"></dl>
+    <section class="eval-section" aria-labelledby="breakdown-title"><h2 id="breakdown-title">By question</h2><ul class="eval-breakdown" id="eval-breakdown"></ul></section>
+    <section class="eval-section" aria-labelledby="tickets-title"><h2 id="tickets-title">Evaluated tickets</h2><ul class="ticket-list" id="eval-tickets" aria-label="Evaluated tickets"></ul><div class="empty-state" id="eval-empty" hidden><span class="empty-icon">{{ icon('chart') }}</span><h2>No evaluations yet</h2><p>Closed tickets are evaluated when they close. Use Evaluate closed tickets for older ones.</p></div></section>
+  </div>
+</div>
+{% endblock %}

@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db import SessionLocal
 from app.models import Ticket, TicketEvaluation, TicketStatus
+from app.rag.hybrid import hybrid_search
 from app.settings import settings
 from app.support_eval.questions import QUESTION_SET_VERSION, QUESTIONS
 from app.support_eval.raven import (
@@ -61,6 +62,54 @@ def load_ticket_record(ticket_id: str) -> dict[str, Any] | None:
                 for message in messages
             ],
         }
+
+
+HELP_EXCERPTS = 5
+HELP_EXCERPT_CHARS = 1500
+
+
+def help_search_for(record: dict[str, Any]) -> dict[str, Any]:
+    """Help excerpts for the user's first message, searched now.
+
+    Searching at evaluation time judges the knowledge base as it is today, for
+    billing tickets too (their draft path does not search Help). If the search
+    fails, the excerpts the copilot saw at ticket creation are used.
+    """
+    query = next(
+        (
+            item["body"]
+            for item in record.get("messages") or []
+            if item["author"] == "user"
+        ),
+        "",
+    )
+    try:
+        chunks = hybrid_search(query, limit=HELP_EXCERPTS)
+        excerpts = [
+            {"article_title": chunk.article_title, "text": chunk.text}
+            for chunk in chunks
+        ]
+        source = "knowledge base search at evaluation time"
+    except Exception:
+        logger.exception("Help search for evaluation failed")
+        context = record.get("staff_context")
+        snippets = context.get("snippets") if isinstance(context, dict) else None
+        excerpts = [
+            {"article_title": item.get("article_title"), "text": item.get("text")}
+            for item in (snippets or [])[:HELP_EXCERPTS]
+            if isinstance(item, dict)
+        ]
+        source = "copilot search at ticket creation"
+    return {
+        "source": source,
+        "excerpts": [
+            {
+                "article_title": str(item.get("article_title") or ""),
+                "text": str(item.get("text") or "")[:HELP_EXCERPT_CHARS],
+            }
+            for item in excerpts
+        ],
+    }
 
 
 def evaluation_to_dict(row: TicketEvaluation) -> dict[str, Any]:
@@ -135,6 +184,7 @@ def evaluate_ticket(ticket_id: str, *, force: bool = False) -> dict[str, Any] | 
     record = load_ticket_record(ticket_id)
     if record is None:
         return None
+    record["help_search"] = help_search_for(record)
     trajectory = build_trajectory(record)
     model = settings.ticket_evaluation_model
     try:
@@ -211,14 +261,14 @@ def list_evaluations(*, limit: int = 200) -> list[dict[str, Any]]:
     """Export for agreement checks: choices and confidence, no evidence text."""
     with SessionLocal() as db:
         rows = db.execute(
-            select(TicketEvaluation, Ticket.category, Ticket.title)
+            select(TicketEvaluation, Ticket.category, Ticket.title, Ticket.closed_at)
             .join(Ticket, Ticket.id == TicketEvaluation.ticket_id)
             .where(TicketEvaluation.question_set_version == QUESTION_SET_VERSION)
             .order_by(TicketEvaluation.created_at.desc())
             .limit(limit)
         ).all()
     items = []
-    for row, category, title in rows:
+    for row, category, title, closed_at in rows:
         item = evaluation_to_dict(row)
         item["answers"] = {
             question_id: {
@@ -230,5 +280,6 @@ def list_evaluations(*, limit: int = 200) -> list[dict[str, Any]]:
         }
         item["category"] = category.value
         item["title"] = title
+        item["closed_at"] = _iso(closed_at)
         items.append(item)
     return items

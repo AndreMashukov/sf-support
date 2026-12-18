@@ -15,6 +15,7 @@ from app.settings import settings
 from app.support_bus.cdc import router as cdc_router
 from app.support_bus.consumer import router as consumer_router
 from app.support_bus.consumer import validate_push_configuration
+from app.support_eval.questions import questions_for_pages
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +32,14 @@ app.include_router(cdc_router)
 app.include_router(consumer_router)
 
 
-def page_context(*, require_staff: bool) -> dict:
+def page_context(*, require_staff: bool, active_nav: str = "inbox") -> dict:
     auth_domain = settings.firebase_auth_domain
     if not auth_domain and settings.firebase_project_id:
         auth_domain = f"{settings.firebase_project_id}.firebaseapp.com"
     return {
         "studyforge_web_url": settings.studyforge_web_url,
         "require_staff": require_staff,
+        "active_nav": active_nav if require_staff else "",
         "firebase_config": {
             "apiKey": settings.firebase_web_api_key,
             "authDomain": auth_domain,
@@ -99,7 +101,23 @@ def user_home(request: Request) -> HTMLResponse:
 def staff_ticket(request: Request, ticket_id: str) -> HTMLResponse:
     context = page_context(require_staff=True)
     context["ticket_id"] = ticket_id
+    context["evaluation_questions"] = questions_for_pages()
     return templates.TemplateResponse(request, "staff_ticket.html", context)
+
+
+@app.get("/staff/evaluations", response_class=HTMLResponse)
+def staff_evaluations(request: Request) -> HTMLResponse:
+    context = page_context(require_staff=True, active_nav="evaluations")
+    context["evaluation_questions"] = questions_for_pages()
+    return templates.TemplateResponse(request, "staff_evaluations.html", context)
+
+
+@app.get("/staff/evaluations/{ticket_id}", response_class=HTMLResponse)
+def staff_evaluation(request: Request, ticket_id: str) -> HTMLResponse:
+    context = page_context(require_staff=True, active_nav="evaluations")
+    context["ticket_id"] = ticket_id
+    context["evaluation_questions"] = questions_for_pages()
+    return templates.TemplateResponse(request, "staff_evaluation.html", context)
 
 
 @app.get("/staff", response_class=HTMLResponse)

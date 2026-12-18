@@ -193,6 +193,15 @@ def build_trajectory(record: dict[str, Any]) -> Trajectory:
             result=evidence,
             label="billing evidence",
         )
+    help_search = record.get("help_search")
+    if isinstance(help_search, dict):
+        _tool_step(
+            trajectory,
+            call_id="call_help",
+            name="search_help",
+            result=help_search,
+            label="help search",
+        )
     _tool_step(
         trajectory,
         call_id="call_draft",

@@ -10,13 +10,13 @@ One closed ticket becomes a Chat Completions message list (`state`):
 
 1. A system line with the category the user picked and the page path.
 2. The user's first message, after any Help assistant messages from Ask.
-3. The pipeline steps as tool calls with results: `triage_ticket`, `account_snapshot`, `billing_evidence` (when present), `draft_reply` (suggested reply, articles, no-draft reason).
+3. The pipeline steps as tool calls with results: `triage_ticket`, `account_snapshot`, `billing_evidence` (when present), `search_help`, `draft_reply` (suggested reply, articles, no-draft reason). `search_help` is a fresh search of the published Help articles for the user's first message, run at evaluation time (top 5 excerpts), so coverage is judged against the knowledge base as it is now, billing tickets included. If the search fails, the excerpts the copilot retrieved at ticket creation are used.
 4. Later messages in order. Staff replies start with `Staff reply:`.
 5. `close_ticket` with who closed it (user or staff) and when.
 
 Before sending, emails, card-like numbers and URL query strings are masked. Ids are dropped: user, ticket, LangSmith run, usage-limits setup and chunk ids. The user's email is never sent. raven-1 is zero data retention on OpenRouter.
 
-## Questions (`ticket-v1`)
+## Questions (`ticket-v2`)
 
 | Id | Options |
 | --- | --- |
@@ -29,11 +29,18 @@ Before sending, emails, card-like numbers and URL query strings are masked. Ids 
 | `user_frustration` | yes, no |
 | `redundant_request` | yes, no, no_staff_reply |
 | `billing_amounts_match` | match, mismatch, no_amounts, no_staff_reply |
+| `help_coverage` | covered, partly, not_covered, no_excerpts |
 | `help_could_answer` | yes, no |
 
-Every question is a `choice` question (raven-1 allows ten per request, 500 tokens each). Changing the wording or the options requires a new `QUESTION_SET_VERSION`; results are stored per version.
+Every question is a `choice` question with at most 500 tokens. raven-1 allows ten questions per request, so the eleven are sent as two requests and the answers merged. `help_coverage` with `help_could_answer` shows Help gaps: a general question the knowledge base does not cover. Changing the wording or the options requires a new `QUESTION_SET_VERSION`; results are stored per version.
 
 Each answer keeps its choice, confidence, probabilities and up to three evidence quotes. Each quote is labelled with the message it came from, such as `staff reply 1` or `suggested reply`. Quotes that point outside the ticket are dropped.
+
+## Staff pages
+
+- **Evaluations** (`/staff/evaluations`, in the sidebar): rates across evaluated tickets (resolved, Help covers the subject, Help gaps, asked for known info, user frustrated), the answer distribution for every question, and the evaluated tickets with how many answers need a look. **Evaluate closed tickets** runs the backfill.
+- **Ticket evaluation** (`/staff/evaluations/{ticket id}`): every question with its wording, the chosen answer and confidence, the probability of each option, and the quotes with the message they came from. **Evaluate again** re-runs it.
+- The ticket page keeps a short summary in its details panel, with **Open evaluation**.
 
 ## When it runs
 
@@ -57,4 +64,4 @@ The report gives the agreement and Cohen's kappa for each question, plus the dis
 
 ## Cost
 
-raven-1 is free until 2027-01-01. After that the price is $0.00075 per request plus $0.0025 per million input tokens, so one ticket costs well under a tenth of a cent. `input_tokens` is stored with every result.
+raven-1 is free until 2027-01-01. After that the price is $0.00075 per request plus $0.0025 per million input tokens. With two requests a ticket, one ticket costs well under a fifth of a cent. `input_tokens` is stored with every result.

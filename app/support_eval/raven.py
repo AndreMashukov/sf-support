@@ -7,6 +7,7 @@ the messages by position.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,6 +17,7 @@ from app.settings import settings
 from app.support_eval.trajectory import Trajectory
 
 REQUEST_TIMEOUT_SECONDS = 90.0
+MAX_QUESTIONS_PER_REQUEST = 10
 EVIDENCE_PER_ANSWER = 3
 EVIDENCE_TEXT_CHARS = 300
 
@@ -38,8 +40,27 @@ def evaluation_configured() -> bool:
 def request_decisions(
     trajectory: Trajectory, questions: dict[str, dict[str, Any]]
 ) -> Decisions:
+    """Ask every question, in batches of at most ten (raven-1's limit)."""
     if not evaluation_configured():
         raise EvaluationError("OPENROUTER_API_KEY is not set")
+    ids = list(questions)
+    answers: dict[str, dict[str, Any]] = {}
+    tokens: list[int] = []
+    for start in range(0, len(ids), MAX_QUESTIONS_PER_REQUEST):
+        batch = {
+            key: questions[key]
+            for key in ids[start : start + MAX_QUESTIONS_PER_REQUEST]
+        }
+        decisions = _request_batch(trajectory, batch)
+        answers.update(decisions.answers)
+        if decisions.input_tokens is not None:
+            tokens.append(decisions.input_tokens)
+    return Decisions(answers=answers, input_tokens=sum(tokens) if tokens else None)
+
+
+def _request_batch(
+    trajectory: Trajectory, questions: dict[str, dict[str, Any]]
+) -> Decisions:
     try:
         response = httpx.post(
             settings.openrouter_decisions_url,
@@ -111,6 +132,20 @@ def _number(value: object) -> float | None:
     return float(value)
 
 
+# raven-1 quotes messages with the speaker or tool call in front: "USER: ...",
+# "AGENT: Staff reply: ...", "RESULT draft_reply: {...}". The source label
+# already says where a quote comes from.
+_QUOTE_PREFIX = re.compile(
+    r"^\s*(?:(?:USER|AGENT|ASSISTANT|SYSTEM|TOOL):\s*)?"
+    r"(?:CALL \w+\([^)]*\)\s*)?(?:RESULT \w+:\s*)?"
+    r"(?:Staff reply:\s*|Help assistant:\s*)?"
+)
+
+
+def clean_quote(text: str) -> str:
+    return _QUOTE_PREFIX.sub("", text.strip(), count=1).strip() or text.strip()
+
+
 def _evidence(raw: object, trajectory: Trajectory) -> list[dict[str, Any]]:
     """Evidence spans with the label of the message each one quotes.
 
@@ -138,7 +173,7 @@ def _evidence(raw: object, trajectory: Trajectory) -> list[dict[str, Any]]:
             continue
         spans.append(
             {
-                "text": text.strip()[:EVIDENCE_TEXT_CHARS],
+                "text": clean_quote(text)[:EVIDENCE_TEXT_CHARS],
                 "score": _number(item.get("score")),
                 "sources": labels,
             }

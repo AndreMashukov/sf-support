@@ -19,7 +19,8 @@
         <button class="icon-button sidebar-hide" data-toggle-sidebar aria-label="Collapse navigation" aria-controls="sidebar">{{ icon('sidebar') }}</button>
       </div>
       <nav class="primary-nav" aria-label="Main navigation">
-        <a class="nav-item {% if require_staff %}active{% endif %}" href="/staff" {% if require_staff %}aria-current="page"{% endif %}>{{ icon('inbox') }}<span>Inbox</span><span class="nav-count" id="nav-count" hidden></span></a>
+        <a class="nav-item {% if active_nav == 'inbox' %}active{% endif %}" href="/staff" {% if active_nav == 'inbox' %}aria-current="page"{% endif %}>{{ icon('inbox') }}<span>Inbox</span><span class="nav-count" id="nav-count" hidden></span></a>
+        {% if require_staff %}<a class="nav-item {% if active_nav == 'evaluations' %}active{% endif %}" href="/staff/evaluations" {% if active_nav == 'evaluations' %}aria-current="page"{% endif %}>{{ icon('chart') }}<span>Evaluations</span></a>{% endif %}
         {% if studyforge_web_url %}
         <a class="nav-item" href="{{ studyforge_web_url.rstrip('/') }}/support">{{ icon('book') }}<span>Help &amp; support</span>{{ icon('external', 'icon icon-small nav-trailing') }}</a>
         {% endif %}

@@ -5,6 +5,7 @@
 {% block actions %}<button class="icon-button" id="refresh-ticket" type="button" aria-label="Refresh conversation" title="Refresh conversation">{{ icon('refresh') }}</button><button class="button" id="toggle-details" type="button" aria-expanded="true" aria-controls="ticket-details">{{ icon('details', 'icon icon-small') }}Details</button><button class="button" id="close-ticket" type="button" hidden>Close ticket</button>{% endblock %}
 {% block content %}
 <script id="ticket-id" type="application/json">{{ ticket_id | tojson }}</script>
+<script id="evaluation-questions" type="application/json">{{ evaluation_questions | tojson }}</script>
 <section class="auth-gate" data-auth-gate><span class="brand-mark brand-mark-large">s<span>f</span></span><h1>Pick up the conversation.</h1><p id="gate-message">Checking your session…</p><button class="button button-primary" data-open-auth hidden>Sign in to continue</button></section>
 <div data-protected hidden>
   <div id="ticket-error" class="error-banner" role="alert" hidden style="margin: 15px 30px"><span></span><button type="button" id="retry-ticket">Try again</button></div>
@@ -20,7 +21,7 @@
       <section class="detail-section" id="facts"><h2>Account snapshot</h2><p class="snapshot-asof" id="snapshot-asof">At ticket creation</p><dl class="facts-list" id="snapshot-body"></dl><p class="snapshot-notice" id="snapshot-notice" hidden></p></section>
       <section class="detail-section" id="billing-evidence" hidden><h2>Billing evidence</h2><p class="snapshot-asof" id="billing-asof"></p><dl class="facts-list" id="billing-periods"></dl><ul class="article-list" id="billing-review"></ul></section>
       <section class="detail-section"><h2>Sources</h2><ul class="article-list" id="article-list"></ul></section>
-      <section class="detail-section" id="evaluation" hidden><h2>Evaluation</h2><p class="snapshot-asof" id="evaluation-asof"></p><ul class="evaluation-list" id="evaluation-answers"></ul><p class="snapshot-notice" id="evaluation-error" hidden></p><button class="button" id="run-evaluation" type="button">Evaluate</button><p class="post-status" id="evaluation-status" role="status" aria-live="polite"></p></section>
+      <section class="detail-section" id="evaluation" hidden><h2>Evaluation</h2><p class="snapshot-asof" id="evaluation-asof"></p><ul class="evaluation-list" id="evaluation-answers"></ul><p class="snapshot-notice" id="evaluation-error" hidden></p><div class="evaluation-actions"><a class="button" id="open-evaluation" href="/staff/evaluations/{{ ticket_id | urlencode }}">Open evaluation {{ icon('arrow', 'icon icon-small icon-turn') }}</a><button class="button" id="run-evaluation" type="button">Evaluate</button></div><p class="post-status" id="evaluation-status" role="status" aria-live="polite"></p></section>
       <details class="detail-section" id="graph"><summary>Copilot activity</summary><span class="badge" id="graph-label"></span><ol class="graph-steps" id="graph-steps"></ol><p class="trace-id" id="langsmith"></p></details>
     </aside>
   </div>

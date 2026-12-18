@@ -1270,6 +1270,222 @@ body[data-details-open="false"] .ticket-details {
     background-position: -200% 0;
   }
 }
+.badge[data-state="review"] {
+  color: var(--amber);
+  background: #e9c58d0d;
+}
+.heading-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.evaluation-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.icon-turn {
+  transform: rotate(90deg);
+}
+.eval-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0 0 36px;
+}
+.eval-stat {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #ffffff03;
+}
+.eval-stat dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+.eval-stat dd {
+  margin: 8px 0 4px;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.eval-stat[data-flag="true"] dd {
+  color: var(--amber);
+}
+.eval-stat p {
+  color: var(--subtle);
+  font-size: 10px;
+}
+.eval-section {
+  margin-bottom: 36px;
+}
+.eval-section > h2 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.eval-breakdown {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 18px 28px;
+}
+.eval-question-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.eval-question-heading strong {
+  font-weight: 500;
+}
+.eval-question-heading span {
+  color: var(--subtle);
+  font-size: 10px;
+}
+.eval-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: 9px 0 7px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #ffffff08;
+}
+.eval-segment {
+  flex: 1 1 0;
+  background: #9fbdaa;
+}
+.eval-segment[data-flag="true"] {
+  background: var(--amber);
+}
+.eval-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.eval-key[data-flag="true"] {
+  color: var(--amber);
+}
+.eval-cards {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+.eval-card {
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #ffffff03;
+}
+.eval-card[data-flag="true"] {
+  border-color: #e9c58d2e;
+}
+.eval-card-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.eval-card-heading h2 {
+  font-size: 15px;
+  font-weight: 500;
+}
+.eval-choice {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.eval-card[data-flag="true"] .eval-choice {
+  color: var(--amber);
+}
+.eval-instructions {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 8px 0 14px;
+}
+.eval-options {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+.eval-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: 16px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--subtle);
+}
+.eval-option[data-chosen="true"] {
+  color: var(--foreground);
+}
+.eval-option dt {
+  min-width: 0;
+}
+.eval-option-name {
+  display: inline-block;
+  min-width: 96px;
+  margin-right: 8px;
+}
+.eval-option-description {
+  color: var(--subtle);
+}
+.eval-option dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  justify-content: flex-end;
+}
+.eval-meter {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: #ffffff0a;
+  overflow: hidden;
+}
+.eval-meter-fill {
+  display: block;
+  height: 100%;
+  background: #6f8a7a;
+}
+.eval-option[data-chosen="true"] .eval-meter-fill {
+  background: #9fbdaa;
+}
+.eval-card[data-flag="true"] .eval-option[data-chosen="true"] .eval-meter-fill {
+  background: var(--amber);
+}
+.eval-quotes {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 10px;
+}
+.eval-quotes blockquote {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--border-strong);
+  font-size: 12px;
+  line-height: 1.6;
+  color: #cfcfcf;
+  overflow-wrap: anywhere;
+}
+.eval-source {
+  display: block;
+  margin: 4px 0 0 14px;
+  font-size: 10px;
+  color: var(--subtle);
+}
 @media (min-width: 1450px) {
   .workspace-content {
     padding-top: 65px;
@@ -1320,6 +1536,13 @@ body[data-details-open="false"] .ticket-details {
   }
 }
 @media (max-width: 760px) {
+  .eval-option {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .eval-option-description {
+    display: block;
+  }
   :root {
     --sidebar-width: 264px;
   }

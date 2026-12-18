@@ -227,23 +227,8 @@
     if (triage.reason)
       value.append(ui.element("p", "snapshot-asof", triage.reason));
   }
-  // Questions in the order staff read them, with the answers worth a look.
-  const evaluationQuestions = [
-    ["resolved", "Resolved", ["not_resolved", "unclear"]],
-    ["correct_category", "Real category", []],
-    ["title_quality", "Title", ["inaccurate", "not_neutral"]],
-    ["draft_addresses_problem", "Draft fits the problem", ["partly", "no"]],
-    [
-      "draft_problem",
-      "Draft problem",
-      ["wrong_fact", "promise", "account_data", "off_topic"],
-    ],
-    ["draft_usage", "Draft used", []],
-    ["redundant_request", "Asked for known info", ["yes"]],
-    ["billing_amounts_match", "Amounts match evidence", ["mismatch"]],
-    ["user_frustration", "User frustrated", ["yes"]],
-    ["help_could_answer", "Help could answer", ["yes"]],
-  ];
+  // Question titles, order and flagged answers come from the page template.
+  const evaluationQuestions = ui.evaluationQuestions();
   let evaluating = false;
   function showEvaluation() {
     const panel = document.getElementById("evaluation");
@@ -270,35 +255,23 @@
       problem.hidden = false;
       return;
     }
+    // A compact summary; quotes and probabilities are on the evaluation page.
     const answers = evaluation.answers || {};
-    for (const [id, title, flagged] of evaluationQuestions) {
-      const answer = answers[id];
+    for (const question of evaluationQuestions) {
+      const answer = answers[question.id];
       if (!answer) continue;
-      const item = ui.element("li");
-      const row = ui.element("div", "evaluation-answer");
-      row.dataset.flag = String(flagged.includes(answer.choice));
-      const confidence =
-        typeof answer.confidence === "number"
-          ? ` · ${Math.round(answer.confidence * 100)}%`
-          : "";
+      const row = ui.element("li", "evaluation-answer");
+      row.dataset.flag = String(question.flag.includes(answer.choice));
+      const confidence = ui.percent(answer.confidence);
       row.append(
-        ui.element("span", "", title),
+        ui.element("span", "", question.title),
         ui.element(
           "strong",
           "",
-          `${answer.choice.replaceAll("_", " ")}${confidence}`,
+          `${ui.choice(answer.choice)}${confidence ? ` · ${confidence}` : ""}`,
         ),
       );
-      item.append(row);
-      for (const span of answer.evidence || [])
-        item.append(
-          ui.element(
-            "p",
-            "graph-step-detail",
-            `“${span.text}” · ${(span.sources || []).join(", ")}`,
-          ),
-        );
-      list.append(item);
+      list.append(row);
     }
   }
   document

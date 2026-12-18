@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Evaluation · StudyForge Support{% endblock %}
+{% block page %}evaluation{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', path='evaluation.js').path }}"></script>{% endblock %}
+{% block actions %}<a class="button" id="open-conversation" href="/staff/tickets/{{ ticket_id | urlencode }}">{{ icon('message', 'icon icon-small') }}Conversation</a><button class="button" id="rerun-evaluation" type="button" hidden>{{ icon('refresh', 'icon icon-small') }}Evaluate again</button>{% endblock %}
+{% block content %}
+<script id="ticket-id" type="application/json">{{ ticket_id | tojson }}</script>
+<script id="evaluation-questions" type="application/json">{{ evaluation_questions | tojson }}</script>
+<section class="auth-gate" data-auth-gate><span class="brand-mark brand-mark-large">s<span>f</span></span><h1>Support quality.</h1><p id="gate-message">Checking your session…</p><button class="button button-primary" data-open-auth hidden>Sign in to continue</button></section>
+<div class="workspace-content" data-protected hidden>
+  <div class="page-heading"><a class="eyebrow" href="/staff/evaluations">Evaluations / Ticket</a><h1 id="evaluation-title">Loading evaluation…</h1><p id="evaluation-meta"></p></div>
+  <p class="post-status" id="rerun-status" role="status" aria-live="polite"></p>
+  <p class="error-banner" id="evaluation-error" role="alert" hidden><span></span><button type="button" id="retry-evaluation">Try again</button></p>
+  <p class="snapshot-notice" id="evaluation-failed" hidden></p>
+  <div class="empty-state" id="evaluation-empty" hidden><span class="empty-icon">{{ icon('chart') }}</span><h2>Not evaluated yet</h2><p id="evaluation-empty-copy">This ticket has no evaluation for the current question set.</p></div>
+  <div class="loading-lines" id="evaluation-loading" aria-label="Loading evaluation"><div class="loading-line"></div><div class="loading-line"></div></div>
+  <ol class="eval-cards" id="eval-cards" aria-label="Questions and answers"></ol>
+</div>
+{% endblock %}

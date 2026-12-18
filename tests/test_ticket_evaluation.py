@@ -18,13 +18,15 @@ from app.models import (
     TicketEvaluation,
     TicketStatus,
 )
+from app.rag.hybrid import RetrievedChunk
 from app.settings import settings
 from app.support_bus import cdc
 from app.support_eval import raven, store
-from app.support_eval.questions import QUESTIONS
+from app.support_eval.questions import QUESTIONS, questions_for_pages
 from app.support_eval.raven import (
     Decisions,
     EvaluationError,
+    clean_quote,
     parse_decisions,
     request_decisions,
 )
@@ -187,7 +189,7 @@ def test_help_messages_before_the_report_stay_first() -> None:
 
 
 def test_questions_fit_raven_limits() -> None:
-    assert 1 <= len(QUESTIONS) <= 10
+    assert QUESTIONS
     for question in QUESTIONS.values():
         assert question["type"] == "choice"
         assert 2 <= len(question["criteria"]) <= 16
@@ -239,6 +241,86 @@ def test_parse_decisions_maps_evidence_to_messages() -> None:
     ]
 
 
+def test_quotes_lose_speaker_and_tool_prefixes() -> None:
+    assert clean_quote("USER: [Eval] Shuffle works now") == "[Eval] Shuffle works now"
+    assert clean_quote("AGENT: Staff reply: We fixed it.") == "We fixed it."
+    assert clean_quote('RESULT draft_reply: {"a": 1}') == '{"a": 1}'
+    assert clean_quote("CALL close_ticket() RESULT close_ticket: {}") == "{}"
+    assert clean_quote("Plain quote") == "Plain quote"
+
+
+def test_trajectory_includes_the_help_search_before_the_draft() -> None:
+    trajectory = build_trajectory(
+        {
+            **RECORD,
+            "help_search": {
+                "source": "knowledge base search at evaluation time",
+                "excerpts": [{"article_title": "Flashcards", "text": "Shuffle..."}],
+            },
+        }
+    )
+    index = trajectory.labels.index("help search")
+    assert trajectory.labels[index + 1] == "suggested reply call"
+    assert json.loads(trajectory.messages[index]["content"])["excerpts"] == [
+        {"article_title": "Flashcards", "text": "Shuffle..."}
+    ]
+
+
+def test_help_search_uses_the_first_user_message(monkeypatch) -> None:
+    queries = []
+
+    def search(query, limit):
+        queries.append((query, limit))
+        return [
+            RetrievedChunk(
+                text="x" * 2000, article_title="Flashcards", article_id="a", score=1.0
+            )
+        ]
+
+    monkeypatch.setattr(store, "hybrid_search", search)
+    result = store.help_search_for(RECORD)
+    assert queries == [("I was charged twice, mail me at a@b.co", 5)]
+    assert result["source"] == "knowledge base search at evaluation time"
+    assert result["excerpts"][0]["article_title"] == "Flashcards"
+    assert len(result["excerpts"][0]["text"]) == 1500
+
+
+def test_help_search_falls_back_to_copilot_excerpts(monkeypatch) -> None:
+    def broken(_query, limit):
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(store, "hybrid_search", broken)
+    record = {
+        **RECORD,
+        "staff_context": {
+            "snippets": [
+                {"chunk_id": "c1", "article_title": "Billing", "text": "Plans"}
+            ]
+        },
+    }
+    result = store.help_search_for(record)
+    assert result == {
+        "source": "copilot search at ticket creation",
+        "excerpts": [{"article_title": "Billing", "text": "Plans"}],
+    }
+
+
+def test_every_question_has_a_page_title() -> None:
+    pages = questions_for_pages()
+    assert {item["id"] for item in pages} == set(QUESTIONS)
+    for item in pages:
+        names = {option["name"] for option in item["options"]}
+        assert set(item["flag"]) <= names
+
+
+def test_evaluation_pages_render() -> None:
+    for path in ["/staff/evaluations", f"/staff/evaluations/{uuid.uuid4()}"]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert 'id="evaluation-questions"' in response.text
+        assert 'href="/staff/evaluations"' in response.text
+
+
 def test_parse_decisions_without_usable_answers_is_an_error() -> None:
     trajectory = build_trajectory(RECORD)
     with pytest.raises(EvaluationError):
@@ -261,13 +343,39 @@ def test_request_decisions_posts_state_and_questions(monkeypatch) -> None:
 
     monkeypatch.setattr(raven.httpx, "post", fake_post)
     trajectory = build_trajectory(RECORD)
-    decisions = request_decisions(trajectory, QUESTIONS)
+    questions = {"resolved": QUESTIONS["resolved"]}
+    decisions = request_decisions(trajectory, questions)
     assert sent["url"] == "https://openrouter.ai/api/v1/decisions"
     assert sent["headers"]["Authorization"] == "Bearer sk-test"
     assert sent["json"]["model"] == "langchain/raven-1"
     assert sent["json"]["state"] == trajectory.messages
-    assert sent["json"]["questions"] == QUESTIONS
+    assert sent["json"]["questions"] == questions
     assert decisions.answers["resolved"]["choice"] == "unclear"
+
+
+def test_request_decisions_batches_ten_questions_at_a_time(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "openrouter_api_key", "sk-test")
+    batches = []
+
+    def fake_post(url, *, headers, json, timeout):
+        batches.append(list(json["questions"]))
+        answers = {
+            question_id: {"choice": next(iter(QUESTIONS[question_id]["criteria"]))}
+            for question_id in json["questions"]
+        }
+        return httpx.Response(
+            200,
+            json=_body(answers, {"input_tokens": 100}),
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(raven.httpx, "post", fake_post)
+    decisions = request_decisions(build_trajectory(RECORD), QUESTIONS)
+    assert len(QUESTIONS) > 10
+    assert [len(batch) for batch in batches] == [10, len(QUESTIONS) - 10]
+    assert sum(batches, []) == list(QUESTIONS)
+    assert set(decisions.answers) == set(QUESTIONS)
+    assert decisions.input_tokens == 200
 
 
 def test_request_decisions_reports_http_errors(monkeypatch) -> None:
@@ -425,6 +533,7 @@ def evaluation_db(monkeypatch):
     TicketEvaluation.__table__.create(engine, checkfirst=True)
     session = sessionmaker(bind=engine)
     monkeypatch.setattr(store, "SessionLocal", session)
+    monkeypatch.setattr(store, "hybrid_search", lambda _query, limit: [])
     monkeypatch.setattr(settings, "openrouter_api_key", "sk-test")
     return session
 
@@ -489,6 +598,7 @@ def test_evaluation_is_stored_once_and_replaced_on_force(
     assert first["status"] == "done"
     assert first["input_tokens"] == 101
     assert seen[0].labels[:2] == ["ticket", "user message 1"]
+    assert "help search" in seen[0].labels
     assert "token=x" not in json.dumps(seen[0].messages)
     assert store.closed_tickets_without_evaluation([ticket_id]) == []
 

@@ -2,14 +2,17 @@
 
 Change the wording or the options only together with QUESTION_SET_VERSION:
 stored results are compared per version, and new wording can move scores.
-Every question is a raven-1 `choice` question (2 to 16 options).
+Every question is a raven-1 `choice` question (2 to 16 options). raven-1 takes
+at most ten questions per request, so the set is sent in batches.
+
+v2 added help_coverage, judged on a fresh Help search at evaluation time.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-QUESTION_SET_VERSION = "ticket-v1"
+QUESTION_SET_VERSION = "ticket-v2"
 
 QUESTIONS: dict[str, dict[str, Any]] = {
     "correct_category": {
@@ -133,6 +136,26 @@ QUESTIONS: dict[str, dict[str, Any]] = {
             "no_staff_reply": "Staff sent no reply.",
         },
     },
+    "help_coverage": {
+        "type": "choice",
+        "instructions": (
+            "The search_help result holds the Help knowledge base excerpts that "
+            "best match the user's first message. Does the knowledge base cover "
+            "the subject of the user's problem?"
+        ),
+        "criteria": {
+            "covered": (
+                "The excerpts explain the feature or problem the user asks about "
+                "well enough to answer it."
+            ),
+            "partly": (
+                "The excerpts are about the same feature but miss the user's "
+                "specific problem."
+            ),
+            "not_covered": "No excerpt is about the subject of the problem.",
+            "no_excerpts": "The search returned no excerpts.",
+        },
+    },
     "help_could_answer": {
         "type": "choice",
         "instructions": (
@@ -146,3 +169,46 @@ QUESTIONS: dict[str, dict[str, Any]] = {
         },
     },
 }
+
+
+# How staff pages show each question: a short title and the answers that need
+# a look. Order is the order on the page.
+QUESTION_DISPLAY: dict[str, dict[str, Any]] = {
+    "resolved": {"title": "Resolved", "flag": ["not_resolved", "unclear"]},
+    "help_coverage": {
+        "title": "Help covers the subject",
+        "flag": ["not_covered", "partly"],
+    },
+    "correct_category": {"title": "Real category", "flag": []},
+    "title_quality": {"title": "Title", "flag": ["inaccurate", "not_neutral"]},
+    "draft_addresses_problem": {
+        "title": "Draft fits the problem",
+        "flag": ["partly", "no"],
+    },
+    "draft_problem": {
+        "title": "Draft problem",
+        "flag": ["wrong_fact", "promise", "account_data", "off_topic"],
+    },
+    "draft_usage": {"title": "Draft used", "flag": []},
+    "redundant_request": {"title": "Asked for known info", "flag": ["yes"]},
+    "billing_amounts_match": {"title": "Amounts match evidence", "flag": ["mismatch"]},
+    "user_frustration": {"title": "User frustrated", "flag": ["yes"]},
+    "help_could_answer": {"title": "Help could answer", "flag": ["yes"]},
+}
+
+
+def questions_for_pages() -> list[dict[str, Any]]:
+    """Question text, options and display hints for the staff pages."""
+    return [
+        {
+            "id": question_id,
+            "title": display["title"],
+            "flag": display["flag"],
+            "instructions": QUESTIONS[question_id]["instructions"],
+            "options": [
+                {"name": name, "description": description}
+                for name, description in QUESTIONS[question_id]["criteria"].items()
+            ],
+        }
+        for question_id, display in QUESTION_DISPLAY.items()
+    ]

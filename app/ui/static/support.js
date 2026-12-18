@@ -154,6 +154,14 @@
     openAuth,
     me: null,
     sessionVersion: 0,
+    // Evaluation questions as the page template embeds them.
+    evaluationQuestions() {
+      const node = document.getElementById("evaluation-questions");
+      return node ? JSON.parse(node.textContent) : [];
+    },
+    choice: (value) => String(value || "").replaceAll("_", " "),
+    percent: (value) =>
+      typeof value === "number" ? `${Math.round(value * 100)}%` : "",
     getToken: async () => window.__sfsToken || "",
     setSession(me) {
       this.sessionVersion += 1;
