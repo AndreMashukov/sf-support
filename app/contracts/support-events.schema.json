@@ -1,0 +1,572 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Canonical copy: sf-workspace/contracts/support-events. Copies in study-forge and sf-support are vendored by sync.py. Edit the canonical copy, then run sync.py.",
+  "title": "StudyForge support bus events, v1",
+  "type": "object",
+  "required": [
+    "v",
+    "event_type"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "event_type": {
+      "enum": [
+        "command.submitted",
+        "account.snapshot.updated",
+        "ask.completed",
+        "ticket.updated"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "command.submitted"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/commandSubmitted"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "account.snapshot.updated"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/accountSnapshotUpdated"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "ask.completed"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/askCompleted"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "ticket.updated"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/ticketUpdated"
+      }
+    }
+  ],
+  "$defs": {
+    "nullableString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "periodKey": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "nullableCount": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/count"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "commandSubmitted": {
+      "description": "A learner command written to supportCommands. Published by StudyForge supportCommandCdc.",
+      "type": "object",
+      "required": [
+        "v",
+        "event_type",
+        "write_id",
+        "command_id",
+        "type",
+        "user_id",
+        "user_email",
+        "payload"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "command.submitted"
+        },
+        "write_id": {
+          "type": "string"
+        },
+        "command_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "AskHowItWorks",
+            "FollowUpAsk",
+            "MarkAskResolved",
+            "CreateTicket",
+            "AppendMessage"
+          ]
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "user_email": {
+          "type": "string"
+        },
+        "payload": {
+          "description": "The command payload as the web client wrote it. Firestore rules constrain it per command type.",
+          "type": "object"
+        },
+        "billing_evidence": {
+          "$ref": "#/$defs/billingEvidence"
+        }
+      }
+    },
+    "billingEvidence": {
+      "description": "Present only on billing CreateTicket commands. status is unavailable when the read failed.",
+      "type": "object",
+      "required": [
+        "v",
+        "status",
+        "as_of",
+        "current_period_key",
+        "periods"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "status": {
+          "enum": [
+            "available",
+            "unavailable"
+          ]
+        },
+        "as_of": {
+          "type": "string",
+          "minLength": 1
+        },
+        "current_period_key": {
+          "$ref": "#/$defs/periodKey"
+        },
+        "periods": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/billingPeriod"
+          }
+        }
+      }
+    },
+    "billingPeriod": {
+      "type": "object",
+      "required": [
+        "period_key",
+        "included_allowance",
+        "included_credits_used",
+        "included_credits_remaining",
+        "overage_credits",
+        "accrued_cents",
+        "collected_cents",
+        "collection_status",
+        "upgrade"
+      ],
+      "properties": {
+        "period_key": {
+          "$ref": "#/$defs/periodKey"
+        },
+        "included_allowance": {
+          "$ref": "#/$defs/nullableCount"
+        },
+        "included_credits_used": {
+          "$ref": "#/$defs/count"
+        },
+        "included_credits_remaining": {
+          "$ref": "#/$defs/nullableCount"
+        },
+        "overage_credits": {
+          "$ref": "#/$defs/count"
+        },
+        "accrued_cents": {
+          "$ref": "#/$defs/count"
+        },
+        "collected_cents": {
+          "$ref": "#/$defs/count"
+        },
+        "collection_status": {
+          "enum": [
+            "none",
+            "outstanding",
+            "in_progress",
+            "collected"
+          ]
+        },
+        "upgrade": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/confirmedUpgrade"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "confirmedUpgrade": {
+      "type": "object",
+      "required": [
+        "from_plan",
+        "to_plan",
+        "effective_at",
+        "pre_upgrade_overage_credits",
+        "pre_upgrade_overage_cents"
+      ],
+      "properties": {
+        "from_plan": {
+          "type": "string",
+          "minLength": 1
+        },
+        "to_plan": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effective_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pre_upgrade_overage_credits": {
+          "$ref": "#/$defs/count"
+        },
+        "pre_upgrade_overage_cents": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "accountSnapshotUpdated": {
+      "description": "The full account picture for one user. Published by StudyForge snapshot triggers and the backfill.",
+      "type": "object",
+      "required": [
+        "v",
+        "event_type",
+        "user_id",
+        "updated_at",
+        "period_key",
+        "subscription_status",
+        "billing_status",
+        "usage_limits_setup_id",
+        "current_period_end",
+        "cancel_at_period_end",
+        "pay_as_you_go_enabled",
+        "included_credits",
+        "spent_credits"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "account.snapshot.updated"
+        },
+        "user_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "period_key": {
+          "$ref": "#/$defs/periodKey"
+        },
+        "subscription_status": {
+          "type": "string"
+        },
+        "billing_status": {
+          "type": "string"
+        },
+        "usage_limits_setup_id": {
+          "type": "string"
+        },
+        "current_period_end": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "cancel_at_period_end": {
+          "type": "boolean"
+        },
+        "pay_as_you_go_enabled": {
+          "type": "boolean"
+        },
+        "included_credits": {
+          "type": "integer"
+        },
+        "spent_credits": {
+          "type": "integer"
+        }
+      }
+    },
+    "askMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "author_type",
+        "author_id",
+        "body",
+        "created_at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "author_type": {
+          "enum": [
+            "user",
+            "staff",
+            "system"
+          ]
+        },
+        "author_id": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "body": {
+          "type": "string"
+        },
+        "created_at": {
+          "$ref": "#/$defs/nullableString"
+        }
+      }
+    },
+    "askCompleted": {
+      "description": "The current state of an Ask thread. Published by the sf-support worker.",
+      "type": "object",
+      "required": [
+        "v",
+        "event_type",
+        "write_id",
+        "command_id",
+        "user_id",
+        "query",
+        "enough_context",
+        "answer",
+        "citations",
+        "no_answer_reason",
+        "status",
+        "resolution",
+        "resolved_at",
+        "ticket_id",
+        "created_at",
+        "messages"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "ask.completed"
+        },
+        "write_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "enough_context": {
+          "type": "boolean"
+        },
+        "answer": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "no_answer_reason": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "const": "completed"
+        },
+        "resolution": {
+          "enum": [
+            "confirmed_helped",
+            "escalated",
+            null
+          ]
+        },
+        "resolved_at": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "ticket_id": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "created_at": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/askMessage"
+          }
+        }
+      }
+    },
+    "ticketMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "author_type",
+        "author_id",
+        "body",
+        "created_at",
+        "write_id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "author_type": {
+          "enum": [
+            "user",
+            "staff",
+            "system"
+          ]
+        },
+        "author_id": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "body": {
+          "type": "string"
+        },
+        "created_at": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "write_id": {
+          "type": "string"
+        }
+      }
+    },
+    "ticketUpdated": {
+      "description": "The full state of one ticket from Postgres. Published by sf-support after Datastream captures a change.",
+      "type": "object",
+      "required": [
+        "v",
+        "event_type",
+        "write_id",
+        "ticket_id",
+        "user_id",
+        "user_email",
+        "category",
+        "status",
+        "title",
+        "url",
+        "created_at",
+        "closed_at",
+        "closed_by",
+        "messages"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "event_type": {
+          "const": "ticket.updated"
+        },
+        "write_id": {
+          "type": "string"
+        },
+        "ticket_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "user_email": {
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "how_it_works",
+            "bug",
+            "billing"
+          ]
+        },
+        "status": {
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "created_at": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "closed_at": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "closed_by": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ticketMessage"
+          }
+        }
+      }
+    }
+  }
+}

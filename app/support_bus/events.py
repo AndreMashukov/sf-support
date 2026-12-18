@@ -11,19 +11,6 @@ def new_write_id() -> str:
     return f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}"
 
 
-def command_submitted_payload(command_id: str, doc: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "v": 1,
-        "event_type": "command.submitted",
-        "write_id": str(doc.get("write_id") or new_write_id()),
-        "command_id": command_id,
-        "type": str(doc.get("type") or ""),
-        "user_id": str(doc.get("userId") or ""),
-        "user_email": str(doc.get("userEmail") or ""),
-        "payload": doc.get("payload") if isinstance(doc.get("payload"), dict) else {},
-    }
-
-
 def ask_completed_payload(
     *,
     command_id: str,

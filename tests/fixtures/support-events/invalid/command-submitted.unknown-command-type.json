@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "event_type": "command.submitted",
+  "write_id": "1765958400000-a1b2c3d4",
+  "command_id": "cmd-ask-1",
+  "type": "EscalateAsk",
+  "user_id": "uid-learner-1",
+  "user_email": "learner@example.com",
+  "payload": {
+    "query": "How do credits work?"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "event_type": "command.submitted",
+  "write_id": "",
+  "command_id": "5a0f3c8e-2d4b-4f61-9a57-0c1e2b3d4f50",
+  "type": "CreateTicket",
+  "user_id": "uid-learner-1",
+  "user_email": "learner@example.com",
+  "payload": {
+    "category": "billing",
+    "query": "Why was I charged for overage after upgrading?",
+    "url": "https://example.com/usage"
+  },
+  "billing_evidence": {
+    "v": 1,
+    "status": "available",
+    "as_of": "2026-12-18T02:00:00.000Z",
+    "current_period_key": "2026-12",
+    "periods": [
+      {
+        "period_key": "2026-12",
+        "included_allowance": 1000,
+        "included_credits_used": 1000,
+        "included_credits_remaining": 0,
+        "overage_credits": 240,
+        "accrued_cents": 480,
+        "collected_cents": 0,
+        "collection_status": "outstanding",
+        "upgrade": null
+      },
+      {
+        "period_key": "2026-11",
+        "included_allowance": 500,
+        "included_credits_used": 500,
+        "included_credits_remaining": null,
+        "overage_credits": 100,
+        "accrued_cents": 200,
+        "collected_cents": 200,
+        "collection_status": "collected",
+        "upgrade": {
+          "from_plan": "basic",
+          "to_plan": "standard",
+          "effective_at": "2026-11-20T08:00:00.000Z",
+          "pre_upgrade_overage_credits": 100,
+          "pre_upgrade_overage_cents": 200
+        }
+      }
+    ]
+  }
+}

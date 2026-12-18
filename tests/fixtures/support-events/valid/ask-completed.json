@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "event_type": "ask.completed",
+  "write_id": "1765958405000-e5f6a7b8",
+  "command_id": "cmd-ask-1",
+  "user_id": "uid-learner-1",
+  "query": "How do credits work?",
+  "enough_context": true,
+  "answer": "Each generation spends credits from your monthly allowance.",
+  "citations": [
+    "Credits and usage"
+  ],
+  "no_answer_reason": null,
+  "status": "completed",
+  "resolution": "confirmed_helped",
+  "resolved_at": "2026-12-18T02:01:00+00:00",
+  "ticket_id": null,
+  "created_at": "2026-12-18T02:00:01+00:00",
+  "messages": [
+    {
+      "id": "0b1c2d3e-0000-4000-8000-000000000001",
+      "author_type": "user",
+      "author_id": "uid-learner-1",
+      "body": "How do credits work?",
+      "created_at": "2026-12-18T02:00:01+00:00"
+    },
+    {
+      "id": "0b1c2d3e-0000-4000-8000-000000000002",
+      "author_type": "system",
+      "author_id": null,
+      "body": "Each generation spends credits from your monthly allowance.\n\nSources: Credits and usage",
+      "created_at": "2026-12-18T02:00:04+00:00"
+    }
+  ]
+}

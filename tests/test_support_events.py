@@ -1,25 +1,9 @@
-from app.support_bus.events import command_submitted_payload, parse_document_path
+from app.support_bus.events import parse_document_path
 
 
 def test_parse_eventarc_subject() -> None:
     parsed = parse_document_path("documents/supportCommands/cmd-1")
     assert parsed == ("supportCommands", "cmd-1")
-
-
-def test_command_submitted_payload() -> None:
-    payload = command_submitted_payload(
-        "cmd-1",
-        {
-            "type": "AskHowItWorks",
-            "userId": "user-1",
-            "userEmail": "a@b.c",
-            "write_id": "w1",
-            "payload": {"query": "How do credits work?"},
-        },
-    )
-    assert payload["event_type"] == "command.submitted"
-    assert payload["user_id"] == "user-1"
-    assert payload["payload"]["query"] == "How do credits work?"
 
 
 def test_handle_ask_uses_graph(monkeypatch) -> None:

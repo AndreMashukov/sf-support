@@ -260,9 +260,14 @@ def test_pubsub_ingress_requires_the_configured_push_identity(monkeypatch, evide
 
     monkeypatch.setattr(consumer, "verify_oauth2_token", verify)
     event = {
+        "v": 1,
         "event_type": "command.submitted",
+        "write_id": "",
         "type": "CreateTicket",
         "command_id": "fixture",
+        "user_id": "fixture-user",
+        "user_email": "",
+        "payload": {"category": "billing", "query": QUESTION},
         "billing_evidence": evidence,
     }
     data = base64.b64encode(json.dumps(event).encode()).decode()

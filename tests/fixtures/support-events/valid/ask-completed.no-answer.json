@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "event_type": "ask.completed",
+  "write_id": "1765958405000-e5f6a7b8",
+  "command_id": "cmd-ask-1",
+  "user_id": "uid-learner-1",
+  "query": "How do credits work?",
+  "enough_context": false,
+  "answer": null,
+  "citations": [],
+  "no_answer_reason": "No help-article chunks retrieved.",
+  "status": "completed",
+  "resolution": null,
+  "resolved_at": null,
+  "ticket_id": null,
+  "created_at": "2026-12-18T02:00:01+00:00",
+  "messages": []
+}

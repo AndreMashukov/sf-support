@@ -15,11 +15,15 @@ from google.oauth2.id_token import verify_oauth2_token
 
 from app.settings import settings
 from app.support_bus.bus import publish_event
+from app.support_bus.contract import contract_errors
 from app.support_bus.worker import handle_support_event
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# Events this endpoint acts on. Anything else is acknowledged and ignored.
+HANDLED_EVENT_TYPES = frozenset({"command.submitted", "account.snapshot.updated"})
 
 
 def validate_push_configuration() -> None:
@@ -71,6 +75,17 @@ async def pubsub_push(request: Request) -> Response:
     if not isinstance(payload, dict):
         return Response(status_code=400)
     event_type = str(payload.get("event_type") or "")
+    if event_type in HANDLED_EVENT_TYPES:
+        violations = contract_errors(payload)
+        if violations:
+            # A non-2xx reply makes Pub/Sub redeliver and then dead-letter the
+            # event, which alerts and keeps it for replay after the fix.
+            logger.error(
+                "Rejected %s that violates the support event contract: %s",
+                event_type,
+                "; ".join(violations),
+            )
+            return Response(status_code=400)
     if event_type == "account.snapshot.updated":
         try:
             handle_support_event(payload)

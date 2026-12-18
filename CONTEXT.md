@@ -56,6 +56,10 @@ _Avoid_: knowledge base (alone), RAG doc, platform agent knowledge (that term be
 A create-only Firestore inbox doc (`supportCommands/{id}`) from the StudyForge web app. `supportCommandCdc` publishes `command.submitted` with the full payload. sf-support consumes that event and does not read Firestore.
 _Avoid_: ticket create API, webhook from web
 
+**Support event contract**:
+The JSON Schema for every event on the `support-events` topic. The canonical copy is in `sf-workspace/contracts/support-events`; this repo vendors it at `app/contracts/` and checks it on publish and on receipt.
+_Avoid_: event spec, payload format, editing the vendored copy
+
 **Ticket SoT row**:
 Postgres `tickets` and `messages` in Cloud SQL (local Compose for dev). The command worker persists only. Datastream CDC publishes `ticket.updated` after row changes.
 _Avoid_: lean ticket, Firestore master ticket

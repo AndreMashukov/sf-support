@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "event_type": "ticket.updated",
+  "write_id": "1765958500000-c9d0e1f2",
+  "ticket_id": "5a0f3c8e-2d4b-4f61-9a57-0c1e2b3d4f50",
+  "user_id": "uid-learner-1",
+  "user_email": "learner@example.com",
+  "category": "billing",
+  "status": "closed",
+  "title": "Why was I charged for overage after upgrading?",
+  "url": "https://example.com/usage",
+  "created_at": "2026-12-18T02:00:02+00:00",
+  "closed_at": "2026-12-18T03:00:00+00:00",
+  "closed_by": "uid-staff-1",
+  "messages": [
+    {
+      "id": "7c8d9e0f-0000-4000-8000-000000000001",
+      "author_type": "user",
+      "author_id": "uid-learner-1",
+      "body": "Why was I charged for overage after upgrading?",
+      "created_at": "2026-12-18T02:00:02+00:00",
+      "write_id": "1765958500000-c9d0e1f2"
+    },
+    {
+      "id": "7c8d9e0f-0000-4000-8000-000000000002",
+      "author_type": "staff",
+      "author_id": "uid-staff-1",
+      "body": "The overage was from usage before your upgrade.",
+      "created_at": "2026-12-18T02:30:00+00:00",
+      "write_id": "1765958500000-c9d0e1f2"
+    }
+  ]
+}

@@ -23,6 +23,7 @@ dependencies = [
   "google-auth[requests]>=2.26.0",
   "google-cloud-pubsub>=2.27.0",
   "google-cloud-storage>=2.19.0",
+  "jsonschema>=4.23.0",
 ]
 
 [project.optional-dependencies]
@@ -38,6 +39,9 @@ target-version = "py312"
 [tool.setuptools.packages.find]
 include = ["app*"]
 exclude = ["seed*", "tests*"]
+
+[tool.setuptools.package-data]
+"app.contracts" = ["*.json"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]

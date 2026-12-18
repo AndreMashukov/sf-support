@@ -8,6 +8,7 @@ import uuid
 from typing import Any
 
 from app.settings import settings
+from app.support_bus.contract import contract_errors
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,15 @@ def memory_messages() -> list[dict[str, Any]]:
 
 def publish_event(payload: dict[str, Any]) -> str | None:
     """Return message id, or None if publish failed."""
+    violations = contract_errors(payload)
+    if violations:
+        # Publish anyway: refusing would make the caller retry work that has
+        # already been saved. The error log points at the producer to fix.
+        logger.error(
+            "Publishing %s that violates the support event contract: %s",
+            payload.get("event_type"),
+            "; ".join(violations),
+        )
     if not settings.uses_pubsub:
         message_id = str(uuid.uuid4())
         _memory.append({"message_id": message_id, "payload": dict(payload)})

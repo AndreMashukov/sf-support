@@ -68,7 +68,7 @@ flowchart LR
   graph --> ls
 ```
 
-The support app does **not** call StudyForge Firebase Functions for tickets. Users do not `fetch` sfs. StudyForge `supportCommandCdc` publishes `command.submitted` with the full command body. sfs `/pubsub/push` runs that body and persists Postgres. It does not read or write Firestore. Ticket changes reach the bus through Datastream CDC (prod) or a local `write_id` poller. sfs `/__eventarc/publish` publishes `ticket.updated` from Postgres only. StudyForge functions write lean Firestore.
+The support app does **not** call StudyForge Firebase Functions for tickets. Users do not `fetch` sfs. StudyForge `supportCommandCdc` publishes `command.submitted` with the full command body. sfs `/pubsub/push` runs that body and persists Postgres. It does not read or write Firestore. Ticket changes reach the bus through Datastream CDC (prod) or a local `write_id` poller. sfs `/__eventarc/publish` publishes `ticket.updated` from Postgres only. StudyForge functions write lean Firestore. Every event on the bus follows the shared [support event contract](../../contracts/support-events/README.md). sfs rejects a `command.submitted` or `account.snapshot.updated` that violates it, which dead-letters the event.
 
 In Pub/Sub mode, SFS verifies the Google-signed push token against the configured audience and the project's `sfs-bus-push` service identity before reading an event. The release reads the OIDC audience from the Terraform-managed snapshot subscription. The subscription uses its push endpoint as the audience by default. SFS requires `SUPPORT_PUSH_AUDIENCE` and either `GCP_PROJECT_ID` or `FIREBASE_PROJECT_ID` at startup. The in-memory backend supports loopback integration tests.
 

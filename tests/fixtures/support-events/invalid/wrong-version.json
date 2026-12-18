@@ -1,0 +1,15 @@
+{
+  "v": 2,
+  "event_type": "account.snapshot.updated",
+  "user_id": "uid-learner-1",
+  "updated_at": "2026-12-18T02:00:00.000Z",
+  "period_key": "2026-12",
+  "subscription_status": "active",
+  "billing_status": "ok",
+  "usage_limits_setup_id": "standard",
+  "current_period_end": "2027-01-06T01:54:00.000Z",
+  "cancel_at_period_end": false,
+  "pay_as_you_go_enabled": true,
+  "included_credits": 1000,
+  "spent_credits": 1000
+}
