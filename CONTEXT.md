@@ -35,8 +35,12 @@ The latest known subscription status, included allowance, and included credits u
 _Avoid_: billing record, Stripe customer, live account lookup
 
 **Billing evidence**:
-StudyForge's record of the confirmed plan upgrade, included and pay-as-you-go usage, and overage collection status when a **Billing ticket** was filed. It covers the current and preceding UTC usage months and is visible to **Staff**.
+StudyForge's record of the confirmed plan upgrade, included and pay-as-you-go usage, and overage collection status when a **Ticket** was filed. Attached to bug and billing tickets alike, so a ticket filed under the wrong category still has it. It covers the current and preceding UTC usage months and is visible to **Staff**.
 _Avoid_: Stripe receipt, live account status
+
+**Ticket triage**:
+One model call on a new **Ticket** that suggests its category (bug or billing), a confidence, a short title and a reason for **Staff**. The suggested title replaces the user's text as the ticket title. The user's category is kept; a disagreement is shown to **Staff** only. Triage picks the draft path only when the `ticket_triage_switches_draft` setting is on and confidence is high.
+_Avoid_: auto-categorization, routing (nothing is routed to a person)
 
 **Staff context**:
 The evidence attached to a bug or billing **Ticket** for staff review, including available **Account snapshot** or **Billing evidence**, Help references, and facts staff need to check.

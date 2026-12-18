@@ -77,13 +77,24 @@ def _thinking_off_extra_body(
     return body
 
 
-def _chat_model(*, response_format: dict[str, Any] | None = None) -> ChatOpenAI:
+def _chat_model(
+    *,
+    response_format: dict[str, Any] | None = None,
+    timeout: float | None = None,
+    max_retries: int | None = None,
+) -> ChatOpenAI:
+    options: dict[str, Any] = {}
+    if timeout is not None:
+        options["timeout"] = timeout
+    if max_retries is not None:
+        options["max_retries"] = max_retries
     return ChatOpenAI(
         model=settings.together_chat_model,
         api_key=settings.together_ai_api_key,
         base_url=TOGETHER_BASE_URL,
         temperature=0,
         extra_body=_thinking_off_extra_body(response_format=response_format),
+        **options,
     )
 
 

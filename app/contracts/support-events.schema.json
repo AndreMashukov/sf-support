@@ -159,7 +159,7 @@
       }
     },
     "billingEvidence": {
-      "description": "Present only on billing CreateTicket commands. status is unavailable when the read failed.",
+      "description": "Present on every CreateTicket command, whatever its category. status is unavailable when the read failed.",
       "type": "object",
       "required": [
         "v",

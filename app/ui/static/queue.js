@@ -37,8 +37,18 @@
         ),
       );
       const meta = ui.element("div", "ticket-row-meta");
+      meta.append(ui.element("span", "", ui.category(item.category)));
+      const triage = item.triage || {};
+      if (triage.category && triage.category !== item.category) {
+        const hint = ui.element(
+          "span",
+          "triage-hint",
+          `Looks like ${ui.category(triage.category)}`,
+        );
+        hint.title = `Filed as ${ui.category(item.category)}; triage suggests ${ui.category(triage.category)} (${triage.confidence} confidence)`;
+        meta.append(ui.element("span", "meta-divider", "·"), hint);
+      }
       meta.append(
-        ui.element("span", "", ui.category(item.category)),
         ui.element("span", "meta-divider", "·"),
         ui.element("span", "email", item.user_email || "StudyForge user"),
         ui.element("span", "meta-divider", "·"),

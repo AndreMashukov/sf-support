@@ -5,9 +5,10 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from app.rag.billing_reply import prepare_billing_reply
+from app.rag.billing_reply import billing_evidence_for_staff, prepare_billing_reply
 from app.rag.graph import run_how_it_works
 from app.rag.ticket_graph import run_ticket_copilot
+from app.rag.ticket_triage import TicketTriage, draft_category, triage_ticket
 from app.support_bus.bus import publish_event
 from app.support_bus.events import ask_completed_payload, new_write_id
 from app.support_bus.postgres_copy import (
@@ -23,6 +24,7 @@ from app.support_bus.postgres_copy import (
     persist_ticket,
     persist_ticket_message,
     save_ticket_copilot,
+    save_ticket_title,
     ticket_copilot_already_ran,
     update_rag_run_latest_result,
     upsert_account_snapshot,
@@ -308,18 +310,43 @@ def _handle_create_ticket(event: dict[str, Any]) -> None:
         messages=messages,
         write_id=write_id,
     )
-    if created and category in {"bug", "billing"}:
-        _run_copilot_once(
-            ticket_id=str(ticket_id),
-            user_id=user_id,
-            query=query,
-            category=category,
-            billing_evidence=event.get("billing_evidence"),
+    if not created or category not in {"bug", "billing"}:
+        return
+    # After the ticket is saved, so a slow or failed model never delays or
+    # loses it. Pub/Sub redelivery finds the ticket saved and skips this.
+    triage = triage_ticket(query=query, url=str(url) if url else None)
+    if triage is not None and triage.title:
+        save_ticket_title(
+            ticket_id=str(ticket_id), title=triage.title, expected_title=title
         )
+    _run_copilot_once(
+        ticket_id=str(ticket_id),
+        user_id=user_id,
+        query=query,
+        category=draft_category(category, triage),
+        billing_evidence=event.get("billing_evidence"),
+        triage=_triage_context(category, triage),
+    )
+
+
+def _triage_context(user_category: str, triage: TicketTriage | None) -> dict | None:
+    if triage is None:
+        return None
+    return {
+        **triage.as_dict(),
+        "user_category": user_category,
+        "draft_category": draft_category(user_category, triage),
+    }
 
 
 def _run_copilot_once(
-    *, ticket_id: str, user_id: str, query: str, category: str, billing_evidence: object
+    *,
+    ticket_id: str,
+    user_id: str,
+    query: str,
+    category: str,
+    billing_evidence: object,
+    triage: dict | None = None,
 ) -> None:
     if ticket_copilot_already_ran(ticket_id):
         return
@@ -350,14 +377,23 @@ def _run_copilot_once(
                 "langsmith_run_id": None,
                 "enough_context": False,
                 "ticket_id": ticket_id,
+                "triage": triage,
             },
             suggested_reply=None,
             suggested_citations=[],
         )
         return
+    context = {**result["staff_context"], "triage": triage}
+    if (
+        triage
+        and triage.get("category") == "billing"
+        and "billing_evidence" not in context
+    ):
+        # A billing issue filed as a bug: staff still see the account facts.
+        context["billing_evidence"] = billing_evidence_for_staff(billing_evidence)
     save_ticket_copilot(
         ticket_id=ticket_id,
-        staff_context=result["staff_context"],
+        staff_context=context,
         suggested_reply=result.get("suggested_reply"),
         suggested_citations=list(result.get("suggested_citations") or []),
     )

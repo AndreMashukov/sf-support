@@ -590,6 +590,9 @@ kbd {
 .meta-divider {
   color: #555;
 }
+.triage-hint {
+  color: var(--amber);
+}
 .ticket-row-end {
   display: flex;
   flex-direction: column;

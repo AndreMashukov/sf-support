@@ -405,6 +405,33 @@ def get_ticket_category(ticket_id: str) -> str | None:
         return None
 
 
+def save_ticket_title(*, ticket_id: str, title: str, expected_title: str) -> bool:
+    """Replace the creation title once. A new write_id sends it to Firestore.
+
+    Skips a ticket whose title already changed, so a late triage never
+    overwrites a later edit.
+    """
+    try:
+        with SessionLocal() as db:
+            ticket = db.get(Ticket, uuid.UUID(ticket_id), with_for_update=True)
+            if (
+                ticket is None
+                or ticket.title != expected_title
+                or title == ticket.title
+            ):
+                return False
+            ticket.title = title
+            ticket.write_id = new_write_id()
+            db.commit()
+            return True
+    except OperationalError:
+        logger.warning("Skip ticket title: Postgres is not available")
+        return False
+    except Exception:
+        logger.exception("Skip ticket title")
+        return False
+
+
 class TicketClosedError(Exception):
     pass
 
@@ -622,6 +649,7 @@ def list_staff_tickets(*, limit: int = 40) -> list[dict[str, Any]]:
                 if not isinstance(context, dict):
                     context = None
                 progress = copilot_progress(context, ticket.suggested_reply)
+                triage = (context or {}).get("triage")
                 items.append(
                     {
                         "id": str(ticket.id),
@@ -633,6 +661,14 @@ def list_staff_tickets(*, limit: int = 40) -> list[dict[str, Any]]:
                             ticket.created_at.isoformat() if ticket.created_at else None
                         ),
                         "progress": progress,
+                        "triage": (
+                            {
+                                "category": triage.get("category"),
+                                "confidence": triage.get("confidence"),
+                            }
+                            if isinstance(triage, dict)
+                            else None
+                        ),
                     }
                 )
             return items

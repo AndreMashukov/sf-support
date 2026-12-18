@@ -92,6 +92,12 @@ def _read_evidence(value: object) -> BillingEvidence | None:
     return evidence
 
 
+def billing_evidence_for_staff(value: object) -> dict | None:
+    """Validated evidence as stored in staff context, or None if unusable."""
+    evidence = _read_evidence(value)
+    return evidence.model_dump(mode="json") if evidence else None
+
+
 def _published_policy() -> tuple[str, str] | None:
     try:
         with SessionLocal() as db:
@@ -296,7 +302,7 @@ def prepare_billing_reply(
         "ticket_id": ticket_id,
         "snapshot": snapshot,
         "snapshot_missing": snapshot is None,
-        "billing_evidence": evidence.model_dump(mode="json") if evidence else None,
+        "billing_evidence": billing_evidence_for_staff(billing_evidence),
         "billing_review": [],
         "article_titles": [],
         "enough_context": False,

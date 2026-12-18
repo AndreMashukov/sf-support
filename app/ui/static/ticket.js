@@ -203,6 +203,34 @@
       list.append(row);
     }
   }
+  function showTriage(triage, filed) {
+    const row = document.getElementById("detail-triage-row");
+    const value = document.getElementById("detail-triage");
+    value.replaceChildren();
+    row.hidden = !triage || !triage.category;
+    if (row.hidden) return;
+    const label =
+      triage.category === filed
+        ? `Agrees · ${triage.confidence} confidence`
+        : `Looks like ${ui.category(triage.category)} · ${triage.confidence} confidence`;
+    value.append(
+      ui.element(
+        "span",
+        triage.category === filed ? "" : "triage-hint",
+        label,
+      ),
+    );
+    if (triage.draft_category && triage.draft_category !== filed)
+      value.append(
+        ui.element(
+          "p",
+          "snapshot-asof",
+          `Draft written as ${ui.category(triage.draft_category)}.`,
+        ),
+      );
+    if (triage.reason)
+      value.append(ui.element("p", "snapshot-asof", triage.reason));
+  }
   function render() {
     const isClosed = ticket.status === "closed";
     document.title = `${ticket.title || "Conversation"} · StudyForge Support`;
@@ -216,6 +244,7 @@
       ticket.created_at ? `Opened ${ui.relative(ticket.created_at)}` : "",
     );
     setText("detail-category", ui.category(ticket.category));
+    showTriage((ticket.staff_context || {}).triage, ticket.category);
     setText(
       "detail-created",
       ticket.created_at ? ui.date(ticket.created_at) : "Not recorded",
@@ -338,6 +367,8 @@
     workspace.hidden = true;
     document.getElementById("thread").replaceChildren();
     document.getElementById("snapshot-body").replaceChildren();
+    document.getElementById("detail-triage").replaceChildren();
+    document.getElementById("detail-triage-row").hidden = true;
     document.getElementById("article-list").replaceChildren();
     setText("draft-copy", "");
     document.getElementById("graph-steps").replaceChildren();

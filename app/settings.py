@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     seed_on_startup: bool = False
     together_ai_api_key: str = ""
     together_chat_model: str = "zai-org/GLM-5.2"
+    # When true, a high-confidence triage category picks the draft path (billing
+    # letter or bug draft). When false, triage only titles and flags tickets.
+    ticket_triage_switches_draft: bool = False
     langsmith_project: str = "sf-support"
     studyforge_web_url: str = ""
 
