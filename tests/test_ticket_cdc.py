@@ -108,7 +108,9 @@ def test_ticket_reply_then_close_through_cdc(monkeypatch) -> None:
     def command(command_type, command_id, payload):
         data = json.dumps(
             {
+                "v": 1,
                 "event_type": "command.submitted",
+                "write_id": "",
                 "type": command_type,
                 "command_id": str(command_id),
                 "user_id": "user-1",
